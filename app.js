@@ -2,13 +2,14 @@
 /* Misja: Dom: plan dnia domu. Rodzic układa zadania z godzinami, dziecko widzi swoje i je odhacza.
    Teksty: T('polski tekst', {zmienne}) zwraca tekst w wybranym języku (słownik w i18n.js, po polsku to ten sam tekst). */
 
-const KEY = 'po-rowno-v1';
+const KEY = Spaces.key('po-rowno-v1');
+const CARE = Spaces.kind === 'care';   // przestrzeń "Leki" (opiekun i podopieczny) zamiast rodziny
 const FR = I18N.lang === 'fr';
 const LOCALE = I18N.locale;
 const COLORS = ['#e4572e', '#17a2a0', '#e0a800', '#6aa335', '#8d5cf6', '#e0568f'];
 const WEIGHTS = { 1: T('Lekkie'), 2: T('Średnie'), 3: T('Ciężkie') };
 const REPEATS = { daily: T('Codziennie'), days: T('Wybrane dni tygodnia'), weekly: T('Raz w tygodniu (dowolny dzień)'), none: T('Jednorazowo') };
-const ROLES = { parent: T('Rodzic'), child: T('Dziecko') };
+const ROLES = CARE ? { parent: T('Opiekun'), child: T('Podopieczny') } : { parent: T('Rodzic'), child: T('Dziecko') };
 const DAY_SHORT = FR ? ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'] : ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const SAMPLE_TASKS = [
@@ -42,12 +43,14 @@ function load() {
         t.time = t.time || ''; t.days = Array.isArray(t.days) ? t.days : []; t.date = t.date || '';
         t.status = t.status === 'pending' ? 'pending' : 'active'; t.proposedBy = t.proposedBy || '';
         t.transferOf = t.transferOf || ''; t.transferDay = t.transferDay || '';
+        t.createdBy = t.createdBy || ''; t.medId = t.medId || ''; t.endDate = t.endDate || '';
       });
       s.school = Array.isArray(s.school) ? s.school : [];
+      s.meds = Array.isArray(s.meds) ? s.meds : [];
       return s;
     }
   } catch (e) { /* brak danych lub brak dostępu do localStorage */ }
-  return { members: [], tasks: [], log: [], school: [] };
+  return { members: [], tasks: [], log: [], school: [], meds: [] };
 }
 function saveLocal() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* tryb prywatny */ }
@@ -146,6 +149,25 @@ function approverOf(t) {
 }
 /* Kto może dodawać zadania: rodzic zawsze, dziecko (jako propozycje) tylko w podłączonym domu z wybranym profilem. */
 function canAdd() { return isParent() || (Cloud.connected && Boolean(meId())); }
+/* Podopieczny w przestrzeni "Leki" widzi tylko duży ekran z lekiem do wzięcia. */
+const isPatientView = () => CARE && Cloud.connected && !isParent();
+
+/* ---------- leki ---------- */
+const medOf = (t) => (state.meds || []).find((m) => m.id === t.medId) || null;
+const medTasks = (m) => state.tasks.filter((t) => t.medId === m.id);
+const fmtNum = (n) => String(Math.round(n * 100) / 100).replace('.', FR ? ',' : '.');
+function dosesPerDay(m) {
+  return medTasks(m).reduce((s, t) => s + (t.repeat === 'daily' ? 1 : t.repeat === 'days' ? t.days.length / 7 : 0), 0);
+}
+/* Na ile dni starczy zapasu (null, gdy zapas nie jest liczony). */
+function stockDays(m) {
+  if (m.stock == null) return null;
+  const per = dosesPerDay(m) * (m.perDose || 1);
+  return per > 0 ? m.stock / per : null;
+}
+function medDetail(m) {
+  return [T('{n} tabl.', { n: fmtNum(m.perDose || 1) }), m.note].filter(Boolean).join(' · ');
+}
 
 /* ---------- plan lekcji ---------- */
 /* Plan dziecka: godziny w szkole dla każdego dnia tygodnia (pon..nd), droga do domu w minutach i dni wolne (zakresy dat).
@@ -215,6 +237,7 @@ function schoolSummary(memberId) {
 }
 /* Pasek z planem nad listą zadań w "Dziś" (dla oglądanego dnia). */
 function schoolBanner(viewDay) {
+  if (CARE) return null;
   const lines = [];
   for (const m of schoolKids()) {
     if (!schoolPlan(m.id)) continue;
@@ -232,6 +255,7 @@ function schoolBanner(viewDay) {
 }
 /* Mała notatka przy dniu w widoku Plan. */
 function schoolNote(d) {
+  if (CARE) return null;
   const parts = [];
   for (const m of schoolKids()) {
     const s = schoolOn(m.id, d);
@@ -336,6 +360,7 @@ function pendingTransferOf(t, dateKey) {
   return state.tasks.find((x) => isPending(x) && x.transferOf === t.id && x.transferDay === dateKey) || null;
 }
 function canTransfer(t, day) {
+  if (CARE) return false;   // leków się nie przekazuje
   if (!Cloud.connected || !meId() || isPending(t) || t.deleted) return false;
   if (t.assignee !== meId() || !isTimed(t) || !occursOn(t, day)) return false;
   const dk = dayKey(day);
@@ -350,7 +375,7 @@ function sendTransfer(t, dk, recipientId) {
   if (new Date() >= transferCutoff(dk, t.time)) return notice(T('Za późno'), T('Do terminu zostało mniej niż {n} minut, więc zadanie zostaje u Ciebie.', { n: TRANSFER_MIN }));
   state.tasks.push({
     id: uid(), title: t.title, weight: t.weight, repeat: 'none', time: t.time, days: [], date: dk, assignee: recipientId, skips: [],
-    created: Date.now(), status: 'pending', proposedBy: meId(), transferOf: t.id, transferDay: dk,
+    created: Date.now(), status: 'pending', proposedBy: meId(), createdBy: meId(), transferOf: t.id, transferDay: dk,
   });
   save(); render();
 }
@@ -576,6 +601,7 @@ function askWho(task) {
 }
 
 function taskForm(task, preset) {
+  if (CARE && (!task || task.medId)) return medForm(task ? medOf(task) : null);   // w przestrzeni "Leki" zadanie to lek
   const isNew = !task;
   const p = preset || {};
   const t = task || { title: '', weight: 2, repeat: p.date ? 'none' : 'daily', time: '', days: [], date: p.date || '', assignee: p.assignee || (!isParent() ? (meId() || null) : null) };
@@ -655,6 +681,7 @@ function taskForm(task, preset) {
         date: repeat === 'none' ? date.value : '',
         assignee: assignee.value || null,
         skips: [...skips].sort(),
+        createdBy: isNew ? meId() : (task.createdBy || ''),
       };
       // potwierdzanie: nowa propozycja albo zmiana osoby na innego rodzica
       if (isNew) {
@@ -673,6 +700,7 @@ function taskForm(task, preset) {
   },
     h('label', { for: 'f-title' }, T('Co trzeba zrobić?')), title,
     h('label', { for: 'f-assignee' }, T('Dla kogo?')), assignee, hint,
+    !isNew && member(task.createdBy) && h('p', { class: 'sub hint' }, T('Zadanie od: {name}', { name: member(task.createdBy).name })),
     h('label', { for: 'f-repeat' }, T('Jak często?')), repeatSel,
     dayWrap, dateWrap, timeWrap, schoolWarn,
     h('label', {}, T('Ile wysiłku to wymaga?')), weightBox,
@@ -705,6 +733,211 @@ function memberForm(m) {
         }) }, T('Usuń')),
       h('span', { class: 'spacer' }), cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz')))));
   input.select();
+}
+
+/* ---------- przestrzeń "Leki": formularz leku, zapasy, ekran podopiecznego ---------- */
+function medForm(med) {
+  const patients = state.members.filter((m) => m.role === 'child');
+  if (!patients.length) return notice(T('Brak podopiecznego'), T('Najpierw dodaj osobę, która bierze leki (Ustawienia → Osoby).'));
+  const existing = med ? medTasks(med) : [];
+  const first = existing[0];
+  let repeat = first && first.repeat === 'days' ? 'days' : 'daily';
+  const days = new Set(first && first.days.length ? first.days : ALL_DAYS);
+  const times = existing.length ? [...new Set(existing.map((t) => t.time))].sort() : ['08:00'];
+  const name = h('input', { type: 'text', id: 'md-name', value: med ? med.name : '', maxlength: 40, required: true, placeholder: T('np. Metformina') });
+  const dose = h('input', { type: 'text', id: 'md-dose', value: med ? med.dose : '', maxlength: 30, placeholder: T('np. 500 mg') });
+  const note = h('input', { type: 'text', id: 'md-note', value: med ? med.note : '', maxlength: 60, placeholder: T('np. z posiłkiem') });
+  const who_ = h('select', { id: 'md-who' }, patients.map((m) => h('option', { value: m.id, selected: m.id === (first ? first.assignee : patients[0].id) }, m.name)));
+  const perDose = h('input', { type: 'number', id: 'md-per', min: 0.25, max: 20, step: 0.25, inputmode: 'decimal', value: med ? med.perDose : 1 });
+  const stock = h('input', { type: 'number', id: 'md-stock', min: 0, max: 9999, step: 1, inputmode: 'decimal', value: med && med.stock != null ? med.stock : '', placeholder: T('puste = nie liczymy') });
+  const low = h('input', { type: 'number', id: 'md-low', min: 1, max: 60, step: 1, inputmode: 'numeric', value: med ? med.lowDays : 5 });
+  const end = h('input', { type: 'date', id: 'md-end', value: first ? first.endDate : '' });
+  const timeBox = h('div', { class: 'school-rows' });
+  const dayBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Dni tygodnia') });
+  const dayWrap = h('div', {}, h('label', {}, T('W które dni?')), dayBox);
+  const repeatSel = h('select', { id: 'md-repeat', onchange: (e) => { repeat = e.target.value; draw(); } },
+    h('option', { value: 'daily', selected: repeat === 'daily' }, T('Codziennie')),
+    h('option', { value: 'days', selected: repeat === 'days' }, T('Wybrane dni tygodnia')));
+  const err = h('p', { class: 'sub hint warn', hidden: true });
+  function draw() {
+    timeBox.replaceChildren(...times.map((tm, i) => h('div', { class: 'school-row' },
+      h('input', { type: 'time', value: tm, required: true, 'aria-label': T('Godzina {n}', { n: i + 1 }), oninput: (e) => { times[i] = e.target.value; } }),
+      times.length > 1 && h('button', { type: 'button', class: 'btn ghost small', 'aria-label': T('Usuń godzinę'), onclick: () => { times.splice(i, 1); draw(); } }, '✕'))));
+    dayBox.replaceChildren(...ALL_DAYS.map((d) => h('button', {
+      type: 'button', class: 'chip small', 'aria-pressed': String(days.has(d)),
+      onclick: () => { if (days.has(d)) days.delete(d); else days.add(d); draw(); },
+    }, DAY_SHORT[d])));
+    dayWrap.hidden = repeat !== 'days';
+  }
+  draw();
+  const form = h('form', {
+    onsubmit: (e) => {
+      e.preventDefault();
+      const nm = name.value.trim();
+      const tms = [...new Set(times.filter(Boolean))].sort();
+      if (!nm) return;
+      if (!tms.length) { err.textContent = T('Dodaj przynajmniej jedną godzinę.'); err.hidden = false; return; }
+      if (repeat === 'days' && days.size === 0) { err.textContent = T('Zaznacz przynajmniej jeden dzień tygodnia.'); err.hidden = false; return; }
+      const id = med ? med.id : uid();
+      const m = med || { id };
+      Object.assign(m, {
+        name: nm, dose: dose.value.trim(), note: note.value.trim(),
+        perDose: Math.max(0.25, parseFloat(perDose.value) || 1),
+        stock: stock.value === '' ? null : Math.max(0, parseFloat(stock.value) || 0),
+        lowDays: Math.max(1, parseInt(low.value, 10) || 5),
+      });
+      if (!med) state.meds.push(m);
+      const title = m.dose ? `${m.name} ${m.dose}` : m.name;
+      const keep = new Set();
+      for (const tm of tms) {
+        let t = existing.find((x) => x.time === tm && !keep.has(x.id));
+        const data = {
+          title, weight: 1, repeat, time: tm, days: repeat === 'days' ? [...days].sort() : [], date: '', assignee: who_.value,
+          skips: [], endDate: end.value || '', medId: id, status: 'active', proposedBy: '', createdBy: t ? t.createdBy : meId(),
+        };
+        if (t) Object.assign(t, data); else { t = { id: uid(), ...data, created: Date.now() }; state.tasks.push(t); }
+        keep.add(t.id);
+      }
+      state.tasks = state.tasks.filter((x) => x.medId !== id || keep.has(x.id));
+      save(); closeDialog(); render();
+    },
+  },
+    h('label', { for: 'md-name' }, T('Nazwa leku')), name,
+    h('label', { for: 'md-dose' }, T('Dawka')), dose,
+    h('label', { for: 'md-note' }, T('Uwaga')), note,
+    h('label', { for: 'md-who' }, T('Dla kogo?')), who_,
+    h('label', {}, T('O jakich godzinach?')), timeBox,
+    h('button', { type: 'button', class: 'btn ghost small', onclick: () => { times.push('12:00'); draw(); } }, T('+ Dodaj godzinę')),
+    h('label', { for: 'md-repeat' }, T('Jak często?')), repeatSel, dayWrap,
+    h('label', { for: 'md-end' }, T('Ostatni dzień kuracji (puste = bez końca)')), end,
+    h('label', { for: 'md-per' }, T('Ile tabletek na raz?')), perDose,
+    h('label', { for: 'md-stock' }, T('Zapas (tabletek)')), stock,
+    h('label', { for: 'md-low' }, T('Ostrzegaj, gdy starczy na tyle dni lub mniej')), low,
+    err,
+    h('div', { class: 'actions' },
+      med && h('button', { type: 'button', class: 'btn danger', onclick: () => confirmDelete(T('Usunąć lek „{name}” wraz z godzinami?', { name: med.name }), () => {
+        state.tasks = state.tasks.filter((x) => x.medId !== med.id);
+        state.meds = state.meds.filter((x) => x.id !== med.id);
+        save(); render();
+      }) }, T('Usuń')),
+      h('span', { class: 'spacer' }), cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz'))));
+  openDialog(med ? T('Edytuj lek') : T('Nowy lek'), form);
+  name.focus();
+}
+function refillDialog(m) {
+  const n = h('input', { type: 'number', id: 'rf-n', min: 1, max: 9999, step: 1, inputmode: 'numeric', value: 30 });
+  openDialog(T('Uzupełnij zapas: {name}', { name: m.name }), h('form', {
+    onsubmit: (e) => {
+      e.preventDefault();
+      const add = parseFloat(n.value);
+      if (!(add > 0)) return;
+      m.stock = (m.stock || 0) + add;
+      save(); closeDialog(); render();
+    },
+  }, h('label', { for: 'rf-n' }, T('Ile tabletek dokładasz?')), n,
+    h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Dodaj')))));
+  n.select();
+}
+function renderStock() {
+  const meds = state.meds || [];
+  return h('section', {},
+    h('h1', {}, T('Zapasy')),
+    h('p', { class: 'sub' }, T('Ile tabletek zostało. Odhaczenie leku zmniejsza zapas, a gdy zaczyna brakować, dostaniesz powiadomienie.')),
+    !meds.length && h('div', { class: 'empty' }, T('Nie dodano jeszcze leków.')),
+    meds.map((m) => {
+      const days = stockDays(m);
+      const lowStock = days != null && days <= (m.lowDays || 5);
+      const patient = member((medTasks(m)[0] || {}).assignee);
+      return h('div', { class: 'card' },
+        h('div', { class: 'body' },
+          h('div', { class: 'title' }, m.dose ? `${m.name} ${m.dose}` : m.name),
+          h('div', { class: 'meta' }, patient && who(patient),
+            m.stock == null ? h('span', {}, T('zapas nie jest liczony'))
+              : h('span', {}, T('Zostało {n} tabl.', { n: fmtNum(m.stock) }) + (days != null ? ' · ' + T('starczy na ok. {n} dni', { n: Math.floor(days) }) : '')),
+            lowStock && h('span', { class: 'badge bad' }, T('Kończy się')))),
+        h('button', { class: 'btn ghost small', onclick: () => refillDialog(m) }, T('Uzupełnij')),
+        h('button', { class: 'btn ghost small', onclick: () => medForm(m) }, T('Edytuj')));
+    }),
+    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => medForm(null) }, T('+ Dodaj lek')));
+}
+/* Duży ekran podopiecznego: aktualny lek, jeden przycisk "Wziąłem", następny lek. */
+function renderPatient() {
+  const me = meId();
+  const now = new Date();
+  const dateText = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + hhmmOf(now);
+  const foot = [h('div', { class: 'patient-foot' }, pushSection(), langSection(), infoSection())];
+  if (!me) {
+    return h('section', { class: 'patient' }, h('h1', {}, T('Kim jesteś?')), h('p', { class: 'sub' }, T('Wybierz swoje imię, żeby widzieć swoje leki.')),
+      h('button', { class: 'patient-take', onclick: chooseMeDialog }, T('Wybierz, kim jesteś')), ...foot);
+  }
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const items = todayItems(now).filter((i) => i.t.medId && i.t.assignee === me);
+  const todo = items.filter((i) => !i.done), taken = items.filter((i) => i.done);
+  const due = todo.filter((i) => toMin(i.t.time) <= nowMin + 15);
+  const cur = due[0] || null;
+  const next = todo.find((i) => !due.includes(i)) || null;
+  const late = cur && nowMin - toMin(cur.t.time) > 10;
+  const medCard = cur && (() => {
+    const m = medOf(cur.t);
+    return h('div', {},
+      h('div', { class: 'patient-card' + (late ? ' late' : '') },
+        h('div', { class: 'patient-lead' }, late ? T('Ten lek jest spóźniony') : T('Teraz pora na lek')),
+        h('div', { class: 'patient-name' }, cur.t.title),
+        m && h('div', { class: 'patient-detail' }, medDetail(m)),
+        h('div', { class: 'patient-time' }, cur.t.time)),
+      h('button', { class: 'patient-take', onclick: () => complete(cur.t, me) }, T('Wziąłem')),
+      due.length > 1 && h('p', { class: 'sub' }, T('Potem: jeszcze {n} do wzięcia.', { n: due.length - 1 })));
+  })();
+  return h('section', { class: 'patient' },
+    h('p', { class: 'sub' }, dateText),
+    medCard || h('div', { class: 'patient-card calm' },
+      h('div', { class: 'patient-lead' }, T('Na razie nic do wzięcia')),
+      h('div', { class: 'patient-detail' }, next ? T('Następny lek: {time}, {title}', { time: next.t.time, title: next.t.title }) : T('Na dziś to wszystko.'))),
+    medCard && next && h('div', { class: 'patient-next' }, T('Następny lek: {time}, {title}', { time: next.t.time, title: next.t.title })),
+    taken.length > 0 && h('h2', {}, T('Dziś wzięte')),
+    taken.length > 0 && h('ul', { class: 'log' }, taken.map((i) => h('li', {}, h('span', {}, '✓ ' + i.t.time + ' · ' + i.t.title), h('time', {}, fmtTime(i.done.ts))))),
+    ...foot);
+}
+/* Przełącznik przestrzeni (Dom | Mama: leki) u góry ekranu. */
+function spaceLabel(s) { return s.kind === 'care' ? T('{name}: leki', { name: s.name || T('Leki') }) : T('Dom'); }
+function spaceSwitcher() {
+  if (Spaces.list.length < 2) return null;
+  return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Przestrzeń') },
+    Spaces.list.map((s) => h('button', { 'aria-pressed': String(s.id === Spaces.active), onclick: () => Spaces.use(s.id) }, spaceLabel(s))));
+}
+function spacesSection() {
+  if (!isParent()) return null;
+  return [h('h2', {}, T('Dom i leki')),
+    h('p', { class: 'sub' }, T('Na jednym telefonie możesz mieć rodzinę i leki dla bliskiej osoby. Każda przestrzeń ma własne kody.')),
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'btn ghost', onclick: () => Spaces.add('care') }, T('+ Leki dla bliskiej osoby')),
+      h('button', { class: 'btn ghost', onclick: () => Spaces.add('family') }, T('+ Dom rodzinny')))];
+}
+/* Pierwsze uruchomienie przestrzeni "Leki": opiekun i podopieczny. */
+function renderCareSetup() {
+  const me = h('input', { type: 'text', id: 'cs-me', maxlength: 24, placeholder: T('Twoje imię'), autocomplete: 'off' });
+  const pat = h('input', { type: 'text', id: 'cs-pat', maxlength: 24, placeholder: T('np. Mama'), autocomplete: 'off' });
+  const go = () => {
+    const a = me.value.trim(), b = pat.value.trim();
+    if (!a || !b) return notice(T('Uzupełnij imiona'), T('Wpisz swoje imię i imię osoby, której przypominamy o lekach.'));
+    state.members = [{ id: uid(), name: a, role: 'parent', color: COLORS[0] }, { id: uid(), name: b, role: 'child', color: COLORS[1] }];
+    Spaces.setName(b);
+    save(); render();
+    if (Cloud.configured) withBusy(T('Tworzenie…'), async () => { await Cloud.create(); await Cloud.claim(state.members[0].id); });
+  };
+  return h('section', {},
+    spaceSwitcher(), langPicker(),
+    h('h1', {}, T('Leki dla bliskiej osoby')),
+    h('p', { class: 'sub' }, T('Ty ustawiasz leki i godziny, a ona dostaje przypomnienie i jednym dotknięciem potwierdza, że wzięła lek. Jeśli nie potwierdzi, dostaniesz powiadomienie.')),
+    h('form', { onsubmit: (e) => { e.preventDefault(); go(); } },
+      h('label', { for: 'cs-me' }, T('Twoje imię (opiekun)')), me,
+      h('label', { for: 'cs-pat' }, T('Imię osoby, która bierze leki')), pat,
+      h('button', { type: 'submit', class: 'btn', style: 'margin-top:14px' }, T('Zaczynamy'))),
+    Cloud.configured && h('div', { class: 'sub', style: 'margin-top:24px' },
+      T('Opiekun już założył leki dla Ciebie?'), ' ',
+      h('button', { class: 'btn ghost small', onclick: joinDialog }, T('Mam kod zaproszenia'))),
+    h('div', { class: 'sub', style: 'margin-top:12px' },
+      h('button', { class: 'btn ghost small', onclick: () => { Spaces.setKind('family'); location.reload(); } }, T('Wolę dom rodzinny'))));
 }
 
 function nextColor() {
@@ -754,6 +987,7 @@ function joinDialog() {
       if (!code) return;
       const go = async () => {
         const ok = await withBusy(T('Dołączanie…'), () => Cloud.join(code));
+        if (ok && Cloud.kind !== Spaces.kind) { Spaces.setKind(Cloud.kind); location.reload(); return; }   // kod z innej przestrzeni (np. leki)
         if (ok && !Cloud.me) chooseMeDialog();
       };
       if (state.members.length > 0) {
@@ -771,18 +1005,18 @@ function codeCard(label, code) {
     h('button', { class: 'btn ghost small', onclick: () => copyText(code) }, T('Kopiuj')));
 }
 function cloudSection() {
-  const title = h('h2', {}, T('Wspólny dom'));
+  const title = h('h2', {}, CARE ? T('Połączenie z telefonem podopiecznego') : T('Wspólny dom'));
   if (!Cloud.configured) {
     return [title, h('p', { class: 'sub' }, T('Synchronizacja między telefonami nie jest jeszcze skonfigurowana (instrukcja w folderze po-rowno-setup).'))];
   }
   if (!Cloud.connected) {
     return [title,
-      h('p', { class: 'sub' }, T('Połącz telefony domowników, żeby wszyscy widzieli ten sam plan dnia.')),
+      h('p', { class: 'sub' }, CARE ? T('Połącz telefony, żeby podopieczny dostawał przypomnienia, a Ty alarmy, gdy lek nie zostanie wzięty.') : T('Połącz telefony domowników, żeby wszyscy widzieli ten sam plan dnia.')),
       h('div', { class: 'row wrap' },
         h('button', { class: 'btn', onclick: async () => {
           const ok = await withBusy(T('Tworzenie domu…'), () => Cloud.create());
           if (ok && !Cloud.me) chooseMeDialog();
-        } }, T('Utwórz wspólny dom')),
+        } }, CARE ? T('Połącz telefony') : T('Utwórz wspólny dom')),
         h('button', { class: 'btn ghost', onclick: joinDialog }, T('Dołącz kodem')))];
   }
   const st = Cloud.status;
@@ -794,8 +1028,8 @@ function cloudSection() {
         h('div', { class: 'title' }, meM ? who(meM) : T('Nie wybrano profilu')),
         h('div', { class: 'meta' }, STATUS_TEXT[st] || '', st === 'error' && Cloud.lastError ? ` (${Cloud.lastError})` : '')),
       h('button', { class: 'btn ghost small', onclick: chooseMeDialog }, meM ? T('Zmień') : T('Wybierz'))),
-    isParent() && Cloud.code && codeCard(T('Kod dla rodziców'), Cloud.code),
-    isParent() && Cloud.childCode && codeCard(T('Kod dla dzieci (widzą tylko swoje zadania)'), Cloud.childCode),
+    isParent() && Cloud.code && codeCard(CARE ? T('Kod dla opiekunów') : T('Kod dla rodziców'), Cloud.code),
+    isParent() && Cloud.childCode && codeCard(CARE ? T('Kod dla podopiecznego (widzi tylko swoje leki)') : T('Kod dla dzieci (widzą tylko swoje zadania)'), Cloud.childCode),
     h('div', { class: 'row wrap' },
       (st === 'error' || st === 'offline') && h('button', { class: 'btn ghost', onclick: () => Cloud.retry() }, T('Spróbuj ponownie')),
       st === 'noaccess' && h('button', { class: 'btn ghost', onclick: joinDialog }, T('Dołącz kodem')),
@@ -804,7 +1038,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-a';
+const APP_VERSION = '2026-11-30-b';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
@@ -847,7 +1081,9 @@ function pushSection() {
   if (!Cloud.configured || !Cloud.connected || !Push.available) return null;
   const st = Push.state();
   const note = (text) => h('p', { class: 'sub' }, text);
-  const out = [h('h2', {}, T('Powiadomienia')), note(T('Telefon da znać o nowym zadaniu i gdy zadanie jest spóźnione.'))];
+  const out = [h('h2', {}, T('Powiadomienia')), note(CARE
+    ? (isParent() ? T('Telefon da znać, gdy lek nie zostanie potwierdzony, i gdy kończy się zapas.') : T('Telefon przypomni Ci o leku o właściwej godzinie.'))
+    : T('Telefon da znać o nowym zadaniu i gdy zadanie jest spóźnione.'))];
   if (!Cloud.me) out.push(note(T('Najpierw wybierz swój profil powyżej, żeby powiadomienia trafiały do Ciebie.')));
   if (st === 'install') {
     out.push(note(T('Na iPhonie powiadomienia działają tylko z aplikacji dodanej do ekranu początkowego (Safari → Udostępnij → Dodaj do ekranu początkowego, iOS 16.4 lub nowszy). Otwórz aplikację z ikony i włącz je tam.')));
@@ -869,6 +1105,7 @@ function pushSection() {
 
 /* ---------- widoki ---------- */
 function renderSetup() {
+  if (CARE) return renderCareSetup();
   const nameInput = h('input', { type: 'text', id: 's-name', maxlength: 24, placeholder: T('Imię domownika'), autocomplete: 'off' });
   const roleSel = h('select', { id: 's-role', 'aria-label': T('Rola') },
     Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === (draftPeople.length ? 'child' : 'parent') }, l)));
@@ -884,7 +1121,7 @@ function renderSetup() {
   const form = h('form', { onsubmit: (e) => { e.preventDefault(); add(); } },
     h('div', { class: 'row' }, nameInput, roleSel, h('button', { type: 'submit', class: 'btn ghost' }, T('Dodaj'))));
   return h('section', {},
-    langPicker(),
+    spaceSwitcher(), langPicker(),
     h('h1', {}, T('Misja: Dom')),
     h('p', { class: 'sub' }, T('Plan dnia domu: rodzic układa zadania z godzinami, dzieci widzą swoje. Zacznij od dodania domowników.')),
     form, list,
@@ -904,7 +1141,9 @@ function renderSetup() {
     }, T('Zaczynamy')),
     Cloud.configured && h('div', { class: 'sub', style: 'margin-top:24px' },
       T('Ktoś z domowników już założył dom?'), ' ',
-      h('button', { class: 'btn ghost small', onclick: joinDialog }, T('Mam kod zaproszenia'))));
+      h('button', { class: 'btn ghost small', onclick: joinDialog }, T('Mam kod zaproszenia'))),
+    h('div', { class: 'sub', style: 'margin-top:12px' }, T('Szukasz przypominania o lekach?'), ' ',
+      h('button', { class: 'btn ghost small', onclick: () => { Spaces.setKind('care'); location.reload(); } }, T('Leki dla bliskiej osoby'))));
 }
 
 function deleteTaskEverywhere(task) {
@@ -1046,17 +1285,19 @@ function taskCard({ t, done, status }) {
   const outTo = outgoing ? member(outgoing.assignee) : null;
   return h('div', { class: `card st-${status}` + (done ? ' done' : '') },
     h('div', { class: 'time' + (timed ? '' : ' small') }, timed ? t.time : t.repeat === 'weekly' ? T('w tygodniu') : T('w ciągu dnia')),
+    // (w przestrzeni "Leki" karta pokazuje też dawkę i uwagę)
     h('button', { class: 'body', disabled: !editable, onclick: () => taskForm(t, { day: viewDay }), 'aria-label': editable ? T('Edytuj: {title}', { title: t.title }) : t.title },
       h('div', { class: 'title' }, t.title),
-      h('div', { class: 'meta' }, dots(t.weight), t.deleted ? h('span', {}, T('zadanie usunięte')) : h('span', {}, scheduleText(t)),
+      h('div', { class: 'meta' }, CARE ? null : dots(t.weight), t.deleted ? h('span', {}, T('zadanie usunięte')) : h('span', {}, CARE && medOf(t) ? medDetail(medOf(t)) : scheduleText(t)),
         done ? h('span', {}, '✓ ', m ? m.name : T('ktoś'), ' · ', fmtTime(done.ts)) : (m && who(m)), badge,
+        t.createdBy && t.createdBy !== t.assignee && member(t.createdBy) && h('span', {}, T('od:'), ' ', member(t.createdBy).name),
         outgoing && h('span', { class: 'badge wait' }, T('Przekazanie czeka: {name}', { name: outTo ? outTo.name : '…' })))),
     !past && !done && canTransfer(t, viewDay) && h('button', { class: 'icon-btn', 'aria-label': T('Przekaż zadanie: {title}', { title: t.title }), title: T('Przekaż komuś'), onclick: () => transferDialog(t, viewDay) }, '⇄'),
     editable && h('button', { class: 'icon-btn', 'aria-label': T('Usuń zadanie: {title}', { title: t.title }), title: T('Usuń zadanie'), onclick: () => askDeleteTask(t, viewDay) }, '✕'),
     isToday
       ? (done
         ? (canUndo && h('button', { class: 'btn ghost small', onclick: () => undo(done) }, T('Cofnij')))
-        : h('button', { class: 'btn', onclick: () => onDone(t) }, T('Zrobione')))
+        : h('button', { class: 'btn', onclick: () => onDone(t) }, CARE ? T('Wzięte') : T('Zrobione')))
       : null);
 }
 
@@ -1073,10 +1314,10 @@ function renderTasks() {
   const pct = total ? Math.round((done.length / total) * 100) : 0;
   const dateText = viewDay.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
   const meM = member(me);
-  const title = isToday ? (parent ? T('Dziś w domu') : meM ? T('Cześć, {name}', { name: meM.name }) : T('Moje zadania'))
+  const title = isToday ? (CARE ? T('Leki dziś') : parent ? T('Dziś w domu') : meM ? T('Cześć, {name}', { name: meM.name }) : T('Moje zadania'))
     : past ? (dayOffset === -1 ? T('Wczoraj') : T('Historia')) : (dayOffset === 1 ? T('Jutro') : dayLabel(dayOffset));
   const emptyText = !isToday ? (past ? T('Brak zadań tego dnia.') : T('Nic nie zaplanowano na ten dzień.'))
-    : (parent ? T('Brak zadań na dziś. Dodaj plan przyciskiem +.') : T('Na dziś nic do zrobienia.'));
+    : (CARE ? T('Brak leków na dziś. Dodaj lek przyciskiem +.') : parent ? T('Brak zadań na dziś. Dodaj plan przyciskiem +.') : T('Na dziś nic do zrobienia.'));
   return h('section', {},
     h('h1', {}, title),
     h('p', { class: 'sub' }, dateText),
@@ -1093,13 +1334,13 @@ function renderTasks() {
       pendingForMe().map(pendingCard)),
     total > 0 && h('div', {},
       h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `width:${pct}%` })),
-      h('small', { class: 'sub' }, T('{done} z {total} zrobione', { done: done.length, total }))),
+      h('small', { class: 'sub' }, CARE ? T('{done} z {total} wzięte', { done: done.length, total }) : T('{done} z {total} zrobione', { done: done.length, total }))),
     total === 0 && h('div', { class: 'empty' }, emptyText),
-    todo.length > 0 && h('h2', {}, isToday ? T('Do zrobienia') : past ? T('Niezrobione') : T('Zaplanowane')),
+    todo.length > 0 && h('h2', {}, isToday ? (CARE ? T('Do wzięcia') : T('Do zrobienia')) : past ? T('Niezrobione') : T('Zaplanowane')),
     todo.map(taskCard),
-    done.length > 0 && h('h2', {}, T('Zrobione')),
+    done.length > 0 && h('h2', {}, CARE ? T('Wzięte') : T('Zrobione')),
     done.map(taskCard),
-    canAdd() && !past && h('button', { class: 'fab', onclick: () => taskForm(null, isToday ? null : { date: dayKey(viewDay) }), 'aria-label': T('Dodaj zadanie') }, '+'));
+    canAdd() && !past && h('button', { class: 'fab', onclick: () => taskForm(null, isToday ? null : { date: dayKey(viewDay) }), 'aria-label': CARE ? T('Dodaj lek') : T('Dodaj zadanie') }, '+'));
 }
 
 function renderStats() {
@@ -1146,12 +1387,12 @@ function renderHome() {
   const input = h('input', { type: 'text', id: 'h-name', maxlength: 24, placeholder: T('Imię nowego domownika'), autocomplete: 'off' });
   const roleSel = h('select', { id: 'h-role', 'aria-label': T('Rola') }, Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === 'child' }, l)));
   return h('section', {},
-    h('h1', {}, T('Dom')),
-    h('p', { class: 'sub' }, parent ? T('Domownicy i ustawienia.') : T('Twoje urządzenie i ustawienia.')),
+    h('h1', {}, CARE ? T('Ustawienia') : T('Dom')),
+    h('p', { class: 'sub' }, parent ? (CARE ? T('Osoby, kody i ustawienia.') : T('Domownicy i ustawienia.')) : T('Twoje urządzenie i ustawienia.')),
     cloudSection(),
     pushSection(),
-    schoolSection(),
-    parent && h('h2', {}, T('Domownicy')),
+    CARE ? null : schoolSection(),
+    parent && h('h2', {}, CARE ? T('Osoby') : T('Domownicy')),
     parent && state.members.map((m) => h('div', { class: 'card' },
       h('button', { class: 'body', onclick: () => memberForm(m) }, h('div', { class: 'title' }, who(m)), h('div', { class: 'meta' }, ROLES[m.role])),
       h('button', { class: 'btn ghost small', onclick: () => memberForm(m) }, T('Edytuj')))),
@@ -1164,11 +1405,12 @@ function renderHome() {
         save(); render();
       },
     }, h('div', { class: 'row' }, input, roleSel, h('button', { type: 'submit', class: 'btn' }, T('Dodaj')))),
+    spacesSection(),
     langSection(),
     parent && h('h2', {}, T('Dane')),
     parent && h('button', { class: 'btn danger', onclick: () => confirmDelete(
       T('Wszystkie dane (domownicy, zadania, historia) zostaną skasowane z tego urządzenia.'), () => {
-        state = { members: [], tasks: [], log: [], school: [] }; save(); tab = 'tasks'; render();
+        state = { members: [], tasks: [], log: [], school: [], meds: [] }; save(); tab = 'tasks'; render();
       }) }, T('Usuń wszystkie dane')),
     infoSection());
 }
@@ -1272,8 +1514,9 @@ function renderPlan() {
 
 function renderNav() {
   const items = [['tasks', '✓', T('Dziś')], ['plan', '▦', T('Plan')]];
-  if (isParent()) items.push(['stats', '◔', T('Podział')]);
-  items.push(['home', '⌂', T('Dom')]);
+  if (CARE) items.push(['stock', '▣', T('Zapasy')]);
+  else if (isParent()) items.push(['stats', '◔', T('Podział')]);
+  items.push(CARE ? ['home', '⚙', T('Ustawienia')] : ['home', '⌂', T('Dom')]);
   return items.map(([id, icon, label]) =>
     h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { tab = id; render(); window.scrollTo(0, 0); } },
       h('span', { 'aria-hidden': 'true' }, icon), label));
@@ -1287,9 +1530,16 @@ function render() {
     nav.replaceChildren(); nav.hidden = true;
     return;
   }
-  if (tab === 'stats' && !isParent()) tab = 'tasks';
+  if (CARE) { const p = state.members.find((m) => m.role === 'child'); if (p) Spaces.setName(p.name); }
+  if (isPatientView()) {   // podopieczny: tylko duży ekran z lekiem, bez zakładek
+    app.replaceChildren(renderPatient());
+    nav.replaceChildren(); nav.hidden = true;
+    return;
+  }
+  if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && !CARE)) tab = 'tasks';
   nav.hidden = false;
-  app.replaceChildren(tab === 'stats' ? renderStats() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks());
+  const view = tab === 'stats' ? renderStats() : tab === 'stock' ? renderStock() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks();
+  app.replaceChildren(...[spaceSwitcher(), view].filter(Boolean));
   nav.replaceChildren(...renderNav());
 }
 
@@ -1335,9 +1585,9 @@ Cloud.init();
 setTimeout(() => { Push.resave().catch(() => {}); }, 5000);   // odśwież zapis subskrypcji push po synchronizacji
 setInterval(() => {
   if (pruneOld()) save();
-  if ((tab === 'tasks' || tab === 'plan') && state.members.length && idle()) render();
+  if ((tab === 'tasks' || tab === 'plan' || isPatientView()) && state.members.length && idle()) render();
 }, 60000);   // przeliczanie „Zaraz” i „Spóźnione”
-document.addEventListener('visibilitychange', () => { if (idle() && tab === 'tasks') render(); });
+document.addEventListener('visibilitychange', () => { if (idle() && (tab === 'tasks' || isPatientView())) render(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

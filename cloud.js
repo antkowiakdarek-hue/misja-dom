@@ -6,8 +6,8 @@
 const Cloud = (() => {
   const CFG = window.PO_ROWNO_CONFIG || {};
   const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
-  const META_KEY = 'po-rowno-cloud-v1';
-  const SNAP_KEY = 'po-rowno-snap-v1';
+  const META_KEY = Spaces.key('po-rowno-cloud-v1');
+  const SNAP_KEY = Spaces.key('po-rowno-snap-v1');
   const LOG_DAYS = 14;   // tyle dni historii trzymamy (starsze kasuje się automatycznie)
   const configured = Boolean(CFG.url && CFG.anonKey);
 
@@ -32,6 +32,7 @@ const Cloud = (() => {
         skip_dates: o.skips && o.skips.length ? o.skips : null,
         status: o.status === 'pending' ? 'pending' : 'active', proposed_by: o.proposedBy || null,
         transfer_of: o.transferOf || null, transfer_day: o.transferDay || null,
+        med_id: o.medId || null, end_date: o.endDate || null, created_by: o.createdBy || null,
         assignee: o.assignee || null, pos: i,
       }),
       fromRow: (r) => ({
@@ -40,12 +41,26 @@ const Cloud = (() => {
         skips: r.skip_dates || [],
         status: r.status === 'pending' ? 'pending' : 'active', proposedBy: r.proposed_by || '',
         transferOf: r.transfer_of || '', transferDay: r.transfer_day || '',
+        medId: r.med_id || '', endDate: r.end_date || '', createdBy: r.created_by || '',
         created: r.created_at ? Date.parse(r.created_at) : 0,   // do oznaczania zaległości w planie
       }),
     },
     log: {
       toRow: (o, h) => ({ id: o.id, household_id: h, task_id: o.taskId, title: o.title, member_id: o.memberId, ts: o.ts, points: o.points }),
       fromRow: (r) => ({ id: r.id, taskId: r.task_id, title: r.title, memberId: r.member_id, ts: Number(r.ts), points: r.points }),
+    },
+    // leki (tylko w domu opieki); zapas zmniejsza baza przy odhaczeniu, więc przyjeżdża też w fromRow
+    meds: {
+      toRow: (o, h, i) => ({
+        id: o.id, household_id: h, name: o.name, dose: o.dose || null, note: o.note || null,
+        stock: o.stock == null || o.stock === '' ? null : Number(o.stock),
+        per_dose: o.perDose == null ? 1 : Number(o.perDose), low_days: o.lowDays == null ? 5 : Number(o.lowDays), pos: i,
+      }),
+      fromRow: (r) => ({
+        id: r.id, name: r.name, dose: r.dose || '', note: r.note || '',
+        stock: r.stock == null ? null : Number(r.stock),
+        perDose: r.per_dose == null ? 1 : Number(r.per_dose), lowDays: r.low_days == null ? 5 : Number(r.low_days),
+      }),
     },
     // plan lekcji dziecka (id = id dziecka); tabela opcjonalna: bez niej reszta aplikacji działa jak dotąd
     school: {
@@ -59,7 +74,7 @@ const Cloud = (() => {
       }),
     },
   };
-  const emptyState = () => ({ members: [], tasks: [], log: [], school: [] });
+  const emptyState = () => ({ members: [], tasks: [], log: [], school: [], meds: [] });
   const canon = (c, o) => JSON.stringify(c.fromRow(c.toRow(o, '', 0)));
   let schoolDown = false;   // true, gdy w bazie nie ma jeszcze tabeli planów lekcji
   const missingTable = (e) => Boolean(e) && /school_plans/.test(e.message || '') && /(schema cache|does not exist|relation|Could not find)/i.test(e.message || '');
@@ -81,7 +96,9 @@ const Cloud = (() => {
     get me() { return meta.memberId || ''; },
     get code() { return meta.code || ''; },              // kod dla rodziców
     get childCode() { return meta.childCode || ''; },    // kod dla dzieci
+    get kind() { return meta.kind || Spaces.kind; },     // 'family' albo 'care'
   };
+  const isCareHome = () => api.kind === 'care';
   function setStatus(s) {
     if (api.status === s) return;
     api.status = s;
@@ -116,6 +133,10 @@ const Cloud = (() => {
     if (!data.length) throw new Error('no-access');
     meta.role = data[0].role;
     meta.memberId = data[0].member_id || '';
+    if (!meta.kind) {
+      const k = await sb.rpc('household_kind', { hid: meta.householdId });
+      meta.kind = !k.error && k.data === 'care' ? 'care' : 'family';
+    }
     if (meta.role === 'parent' && (!meta.code || !meta.childCode)) {
       const r = await sb.rpc('household_codes', { hid: meta.householdId });
       if (!r.error && r.data) { meta.code = r.data.code; meta.childCode = r.data.child_code; }
@@ -131,7 +152,8 @@ const Cloud = (() => {
       const isChild = api.role === 'child';
       const table = c.table || name;
       if (isChild && name === 'members') continue;   // dziecko nie zmienia domowników
-      if (name === 'school' && (schoolDown || !isChild)) continue;   // plan lekcji wysyła tylko dziecko (rodzic ma wgląd)
+      if (name === 'school' && (schoolDown || !isChild || isCareHome())) continue;   // plan lekcji wysyła tylko dziecko (rodzic ma wgląd)
+      if (name === 'meds' && (isChild || !isCareHome())) continue;   // leki zmienia tylko opiekun, i tylko w domu opieki
       const snap = snapshot[name] || {};
       const all = new Map((state[name] || []).map((o, i) => [o.id, { o, i }]));
       // dziecko wysyła tylko własne propozycje zadań (czekające na potwierdzenie) oraz własne odhaczenia
@@ -163,8 +185,12 @@ const Cloud = (() => {
       if (up.length) {
         let { error } = await sb.from(table).upsert(up);
         // baza bez nowych kolumn (jeszcze nie zaktualizowana): zapisz bez nich zamiast psuć synchronizację
-        if (error && /column/i.test(error.message || '') && /(skip_dates|proposed_by|status|transfer_of|transfer_day)/.test(error.message || '')) {
-          up.forEach((r) => { delete r.skip_dates; delete r.proposed_by; delete r.status; delete r.transfer_of; delete r.transfer_day; });
+        // usuwamy po jednej brakującej kolumnie (z komunikatu błędu), żeby reszta nowych pól nadal się zapisywała
+        const optional = ['skip_dates', 'proposed_by', 'status', 'transfer_of', 'transfer_day', 'med_id', 'end_date', 'created_by'];
+        for (let n = 0; n < optional.length && error && /column/i.test(error.message || ''); n++) {
+          const col = optional.find((k) => (error.message || '').includes(k) && up.some((r) => k in r));
+          if (!col) break;
+          up.forEach((r) => { delete r[col]; });
           ({ error } = await sb.from(table).upsert(up));
         }
         if (error && c.optional && missingTable(error)) { schoolDown = true; continue; }   // brak tabeli planów lekcji w bazie
@@ -195,14 +221,23 @@ const Cloud = (() => {
     for (const r of [m, t, l]) if (r.error) throw r.error;
     // plany lekcji: gdy tabeli jeszcze nie ma, zachowaj plany lokalne i nie przerywaj synchronizacji
     let school = (state.school || []).slice();
-    const sc = await sb.from('school_plans').select('*').eq('household_id', hid);
-    if (sc.error) { if (missingTable(sc.error)) schoolDown = true; else throw sc.error; }
-    else school = sc.data.map(COLS.school.fromRow);
+    if (!isCareHome()) {
+      const sc = await sb.from('school_plans').select('*').eq('household_id', hid);
+      if (sc.error) { if (missingTable(sc.error)) schoolDown = true; else throw sc.error; }
+      else school = sc.data.map(COLS.school.fromRow);
+    }
+    let meds = [];
+    if (isCareHome()) {
+      const md = await sb.from('meds').select('*').eq('household_id', hid).order('pos').order('id');
+      if (md.error) throw md.error;
+      meds = md.data.map(COLS.meds.fromRow);
+    }
     return {
       members: m.data.map(COLS.members.fromRow),
       tasks: t.data.map(COLS.tasks.fromRow),
       log: l.data.map(COLS.log.fromRow).sort((a, b) => a.ts - b.ts),
       school,
+      meds,
     };
   }
 
@@ -245,6 +280,7 @@ const Cloud = (() => {
     const ch = sb.channel('po-rowno');
     for (const [key, c] of Object.entries(COLS)) {
       if (c.optional) continue;   // opcjonalne tabele w osobnym kanale: ich brak nie psuje reszty
+      if (key === 'meds' && !isCareHome()) continue;
       ch.on('postgres_changes', { event: '*', schema: 'public', table: c.table || key }, () => scheduleSync(250));
     }
     ch.subscribe();
@@ -267,9 +303,10 @@ const Cloud = (() => {
 
   api.create = async () => {
     await ensureClient();
-    const { data, error } = await sb.rpc('create_household');
+    const kind = Spaces.kind;
+    const { data, error } = await sb.rpc('create_household', { p_kind: kind });
     if (error) throw error;
-    meta = { householdId: data.id, role: 'parent', code: data.code, childCode: data.child_code, memberId: '' }; write(META_KEY, meta);
+    meta = { householdId: data.id, role: 'parent', code: data.code, childCode: data.child_code, memberId: '', kind: data.kind || kind }; write(META_KEY, meta);
     snapshot = snapOf(emptyState());                 // cały lokalny stan trafi do chmury
     accessChecked = false;
     await runSync();
@@ -281,7 +318,7 @@ const Cloud = (() => {
     const { data, error } = await sb.rpc('join_household', { p_code: code });
     if (error) throw error;
     state = emptyState(); saveLocal();               // dane domu zastąpią lokalne
-    meta = { householdId: data.id, role: data.role, code: data.role === 'parent' ? code : '', childCode: '', memberId: '' };
+    meta = { householdId: data.id, role: data.role, code: data.role === 'parent' ? code : '', childCode: '', memberId: '', kind: data.kind || 'family' };
     write(META_KEY, meta);
     snapshot = snapOf(emptyState());
     accessChecked = false;
@@ -328,6 +365,10 @@ const Cloud = (() => {
     if (configured && meta.householdId) runSync();
   };
   api.retry = () => runSync();
+  /* Identyfikatory wszystkich domów z tego urządzenia (do zapisu subskrypcji push w każdym z nich). */
+  api.allHouseholdIds = () => Spaces.list
+    .map((s) => (read(Spaces.key(META_KEY.replace(/-[^-]+$/, (m) => (Spaces.active === 'main' ? m : '')) , s.id), {}) || {}).householdId)
+    .filter(Boolean);
 
   return api;
 })();

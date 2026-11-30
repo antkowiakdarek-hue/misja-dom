@@ -126,6 +126,21 @@ nav button[aria-current="page"] { color: var(--primary); font-weight: 700; }
 .seg { display: inline-flex; background: var(--soft); border-radius: 12px; padding: 3px; margin-bottom: 16px; }
 .seg button { border: 0; background: none; padding: 7px 16px; border-radius: 10px; }
 .seg.lang { margin-bottom: 12px; }
+.seg.spaces { display: flex; margin-bottom: 14px; }
+.seg.spaces button { flex: 1; }
+/* Ekran podopiecznego (przestrzeń "Leki"): duże elementy, dużo kontrastu */
+.patient .sub { font-size: 1.05rem; }
+.patient-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; margin: 10px 0 14px; }
+.patient-card.late { border-color: #c0392b; background: #fdecea; }
+.patient-card.calm { text-align: center; padding: 28px 20px; }
+.patient-lead { font-size: 1.05rem; color: var(--muted); }
+.patient-name { font-size: 2rem; font-weight: 700; line-height: 1.15; margin: 6px 0; }
+.patient-detail { font-size: 1.25rem; margin-top: 4px; }
+.patient-time { font-size: 1.1rem; margin-top: 8px; color: var(--muted); }
+.patient-take { display: block; width: 100%; border: 0; border-radius: 18px; padding: 26px 16px; font-size: 1.9rem; font-weight: 700; background: var(--primary); color: var(--primary-text); margin: 0 0 12px; }
+.patient-next { font-size: 1.15rem; margin: 8px 0 18px; }
+.patient-foot { margin-top: 28px; }
+@media (prefers-color-scheme: dark) { .patient-card.late { background: #3a1f1c; } }
 .seg button[aria-pressed="true"] { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .bar-row { margin-bottom: 14px; }
 .bar-head { display: flex; justify-content: space-between; margin-bottom: 4px; }

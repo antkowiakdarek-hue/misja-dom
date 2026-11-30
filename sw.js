@@ -1,7 +1,7 @@
 // Service worker: network-first, z kopią offline.
-const CACHE = 'po-rowno-v6';
+const CACHE = 'po-rowno-v7';
 const LANG_CACHE = 'po-rowno-lang';   // tu strona zapisuje wybrany język (pl/fr)
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'cloud.js', 'push.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'spaces.js', 'cloud.js', 'push.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -28,6 +28,8 @@ const FR_TITLES = [
   [/^Nie przejęto: /, 'Non reprise : '],
   [/^Odrzucono: /, 'Refusée : '],
   [/^Nikt nie przejął: /, 'Personne ne l’a reprise : '],
+  [/^Brak potwierdzenia leku: /, 'Médicament non confirmé : '],
+  [/^Kończy się lek: /, 'Bientôt plus de : '],
 ];
 function frWhen(s) {   // "Dnia 30.11, godzina 12:00" / "Godzina 12:00" / "W ciągu dnia"
   return s
@@ -45,6 +47,8 @@ const FR_BODIES = [
   [/^Zadanie wspólne miało być zrobione o (\d\d:\d\d)$/, (m, h) => `La tâche commune devait être faite à ${h}`],
   [/^(.*): miało być zrobione o (\d\d:\d\d)$/, (m, a, h) => `${a} : devait être faite à ${h}`],
   [/^Spóźnione o (\d+) min \(miało być zrobione o (\d\d:\d\d)\)$/, (m, n, h) => `En retard de ${n} min (devait être faite à ${h})`],
+  [/^(.*): lek miał być wzięty o (\d\d:\d\d)$/, (m, a, h) => `${a} : le médicament devait être pris à ${h}`],
+  [/^Wystarczy na ok\. (\d+) dni \(zostało ([\d.]+) tabl\.\)\. Czas na receptę\.$/, (m, n, s) => `Il en reste pour environ ${n} jours (${s} comprimés). Pense à l’ordonnance.`],
   [/^Zadanie zostaje u Ciebie\.$/, () => 'La tâche reste chez toi.'],
   [/^Zadanie nie zostało potwierdzone\.$/, () => 'La tâche n’a pas été validée.'],
 ];

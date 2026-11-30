@@ -18,11 +18,15 @@ const Push = (() => {
     const reg = await navigator.serviceWorker.ready;
     return reg.pushManager.getSubscription();
   }
-  function saveRemote(sub) {
+  /* Zapisuje subskrypcję we wszystkich domach tego urządzenia (rodzina i leki), żeby powiadomienia szły z każdego. */
+  async function saveRemote(sub) {
     const j = sub.toJSON();
-    return Cloud.rpc('save_push_subscription', {
-      p_household: Cloud.householdId, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth,
-    });
+    const ids = new Set([Cloud.householdId, ...Cloud.allHouseholdIds()].filter(Boolean));
+    for (const hid of ids) {
+      try {
+        await Cloud.rpc('save_push_subscription', { p_household: hid, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+      } catch (e) { if (hid === Cloud.householdId) throw e; }   // cudzy/wygasły dom nie blokuje reszty
+    }
   }
 
   return {

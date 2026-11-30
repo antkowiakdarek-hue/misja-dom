@@ -1,0 +1,33 @@
+'use strict';
+/* Przestrzenie: jedno urządzenie może mieć kilka domów (np. rodzina i leki dla mamy).
+   Każda przestrzeń ma własne klucze w localStorage i własny dom w chmurze. Pierwsza ("main") używa dawnych kluczy bez przyrostka. */
+const Spaces = (() => {
+  const KEY = 'po-rowno-spaces';
+  const fresh = () => ({ active: 'main', list: [{ id: 'main', kind: 'family', name: '' }] });
+  function read() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && Array.isArray(s.list) && s.list.length) return s;
+    } catch (e) { /* brak danych */ }
+    return fresh();
+  }
+  const data = read();
+  if (!data.list.some((x) => x.id === data.active)) data.active = data.list[0].id;
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* tryb prywatny */ } };
+  const cur = () => data.list.find((x) => x.id === data.active);
+  return {
+    get list() { return data.list; },
+    get active() { return data.active; },
+    get kind() { return cur().kind; },       // 'family' albo 'care'
+    get name() { return cur().name || ''; },
+    key(base, id = data.active) { return id === 'main' ? base : base + '-' + id; },
+    setKind(kind) { if (cur().kind !== kind) { cur().kind = kind; save(); } },
+    setName(name) { if (cur().name !== name) { cur().name = name; save(); } },
+    add(kind) {
+      const id = 's' + Date.now().toString(36);
+      data.list.push({ id, kind, name: '' });
+      data.active = id; save(); location.reload();
+    },
+    use(id) { if (id !== data.active && data.list.some((x) => x.id === id)) { data.active = id; save(); location.reload(); } },
+  };
+})();
