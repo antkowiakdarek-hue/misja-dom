@@ -384,6 +384,15 @@ const Cloud = (() => {
       log: l.data.map(COLS.log.fromRow).sort((a, b) => a.ts - b.ts), meds: md.data.map(COLS.meds.fromRow), school: [],
     };
   };
+  api.memberOf = (spaceId) => metaOf(spaceId).memberId || '';
+  /* Zapis leków i ich godzin (zadań) do domu osoby spoza domu, bez przełączania się do jej przestrzeni. */
+  api.writeRemote = async (hid, { meds = [], tasks = [], delTasks = [], delMeds = [] }) => {
+    await ensureClient();
+    if (meds.length) { const { error } = await sb.from('meds').upsert(meds.map((m, i) => COLS.meds.toRow(m, hid, i))); if (error) throw error; }
+    if (tasks.length) { const { error } = await sb.from('tasks').upsert(tasks.map((t, i) => COLS.tasks.toRow(t, hid, i))); if (error) throw error; }
+    if (delTasks.length) { const { error } = await sb.from('tasks').delete().eq('household_id', hid).in('id', delTasks); if (error) throw error; }
+    if (delMeds.length) { const { error } = await sb.from('meds').delete().eq('household_id', hid).in('id', delMeds); if (error) throw error; }
+  };
   /* Opiekun odhacza lek osoby z innego domu ("Wzięte"). */
   api.logTaken = async (hid, entry) => {
     await ensureClient();

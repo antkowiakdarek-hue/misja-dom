@@ -744,11 +744,19 @@ function memberForm(m) {
 }
 
 /* ---------- przestrzeń "Leki": formularz leku, zapasy, ekran podopiecznego ---------- */
-function medForm(med, preset) {
-  // lek może mieć dowolny domownik; dzieci i seniorzy na początku listy
-  const patients = [...state.members].sort((a, b) => (a.role === 'child' ? 0 : 1) - (b.role === 'child' ? 0 : 1));
-  if (!patients.length) return notice(T('Brak podopiecznego'), T('Najpierw dodaj osobę, która bierze leki (Ustawienia → Osoby).'));
-  const existing = med ? medTasks(med) : [];
+const cloneRemote = (spaceId) => JSON.parse(JSON.stringify((remote[spaceId] && remote[spaceId].data) || cachedSpaceState(spaceId) || { members: [], tasks: [], log: [], meds: [] }));
+/* Formularz leku. Dla osoby spoza domu (spaceId) pracuje na kopii danych jej domu i zapisuje je tam bezpośrednio. */
+function medForm(med, preset, spaceId) {
+  const S0 = spaceId ? cloneRemote(spaceId) : state;
+  if (med && spaceId) med = S0.meds.find((x) => x.id === med.id) || med;
+  const byChild = (a, b) => (a.role === 'child' ? 0 : 1) - (b.role === 'child' ? 0 : 1);
+  // lek może mieć dowolny domownik (dzieci i seniorzy pierwsi); przy nowym leku także osoba spoza domu
+  const people = [...S0.members].sort(byChild).map((m) => ({ value: m.id, label: m.name }));
+  if (!med) {
+    for (const p of outsidePeople()) people.push({ value: `sp:${p.spaceId}:${p.member.id}`, label: `${p.member.name} (${T('poza domem')})` });
+  }
+  if (!people.length) return notice(T('Brak podopiecznego'), T('Najpierw dodaj osobę, która bierze leki (Ustawienia → Osoby).'));
+  const existing = med ? S0.tasks.filter((t) => t.medId === med.id) : [];
   const first = existing[0];
   const repeat = first && first.repeat === 'days' ? 'days' : 'daily';   // starsze leki "w wybrane dni" zachowują swoje dni
   const days = new Set(first && first.days.length ? first.days : ALL_DAYS);
@@ -760,7 +768,7 @@ function medForm(med, preset) {
   const name = h('input', { type: 'text', id: 'md-name', value: med ? med.name : '', maxlength: 40, required: true, placeholder: T('np. Metformina') });
   const dose = h('input', { type: 'text', id: 'md-dose', value: med ? med.dose : '', maxlength: 30, placeholder: T('np. 5 ml lub 500 mg') });
   const note = h('input', { type: 'text', id: 'md-note', value: med ? med.note : '', maxlength: 60, placeholder: T('np. z posiłkiem') });
-  const who_ = h('select', { id: 'md-who' }, patients.map((m) => h('option', { value: m.id, selected: m.id === (first ? first.assignee : (preset && preset.assignee) || patients[0].id) }, m.name)));
+  const who_ = h('select', { id: 'md-who' }, people.map((p) => h('option', { value: p.value, selected: p.value === (first ? first.assignee : (preset && preset.assignee) || people[0].value) }, p.label)));
   const perDose = h('input', { type: 'number', id: 'md-per', min: 0.25, max: 20, step: 0.25, inputmode: 'decimal', value: med ? med.perDose : 1 });
   const stock = h('input', { type: 'number', id: 'md-stock', min: 0, max: 9999, step: 1, inputmode: 'decimal', value: med && med.stock != null ? med.stock : '', placeholder: T('puste = nie liczymy') });
   const low = h('input', { type: 'number', id: 'md-low', min: 1, max: 60, step: 1, inputmode: 'numeric', value: med ? med.lowDays : 5 });
@@ -792,6 +800,11 @@ function medForm(med, preset) {
       if (!nm) return;
       if (!tms.length) { err.textContent = T('Dodaj przynajmniej jedną godzinę.'); err.hidden = false; return; }
       const endDate = permanent ? '' : dayKey(addDays(today0, courseDays - 1));
+      // gdzie zapisujemy: w tym domu albo w domu osoby spoza domu (wybranej na liście przy nowym locie)
+      const pick = who_.value.startsWith('sp:') ? who_.value.split(':') : null;
+      const target = med ? spaceId : (pick ? pick[1] : '');
+      const assignee = pick ? pick[2] : who_.value;
+      const S = med ? S0 : (target ? cloneRemote(target) : state);
       const id = med ? med.id : uid();
       const m = med || { id };
       Object.assign(m, {
@@ -800,20 +813,26 @@ function medForm(med, preset) {
         stock: stock.value === '' ? null : Math.max(0, parseFloat(stock.value) || 0),
         lowDays: Math.max(1, parseInt(low.value, 10) || 5),
       });
-      if (!med) state.meds.push(m);
+      if (!med) S.meds.push(m);
       const title = m.dose ? `${m.name} ${m.dose}` : m.name;
-      const keep = new Set();
+      const keep = new Set(), kept = [];
+      const author = target ? Cloud.memberOf(target) : meId();
       for (const tm of tms) {
         let t = existing.find((x) => x.time === tm && !keep.has(x.id));
         const data = {
-          title, weight: 1, repeat, time: tm, days: repeat === 'days' ? [...days].sort() : [], date: '', assignee: who_.value,
-          skips: [], endDate, medId: id, status: 'active', proposedBy: '', createdBy: t ? t.createdBy : meId(),
+          title, weight: 1, repeat, time: tm, days: repeat === 'days' ? [...days].sort() : [], date: '', assignee,
+          skips: [], endDate, medId: id, status: 'active', proposedBy: '', createdBy: t && t.createdBy ? t.createdBy : author,
         };
-        if (t) Object.assign(t, data); else { t = { id: uid(), ...data, created: Date.now() }; state.tasks.push(t); }
-        keep.add(t.id);
+        if (t) Object.assign(t, data); else { t = { id: uid(), ...data, created: Date.now() }; S.tasks.push(t); }
+        keep.add(t.id); kept.push(t);
       }
-      state.tasks = state.tasks.filter((x) => x.medId !== id || keep.has(x.id));
-      save(); closeDialog(); render();
+      const dropped = S.tasks.filter((x) => x.medId === id && !keep.has(x.id)).map((x) => x.id);
+      S.tasks = S.tasks.filter((x) => x.medId !== id || keep.has(x.id));
+      if (!target) { save(); closeDialog(); render(); return; }
+      // osoba spoza domu: zapis bezpośrednio do jej domu
+      Cloud.writeRemote(Cloud.householdOf(target), { meds: [m], tasks: kept, delTasks: dropped })
+        .then(() => { remote[target] = { data: S, at: Date.now() }; closeDialog(); render(); refreshRemote(true); })
+        .catch((err) => notice(T('Nie udało się'), friendlyError(err)));
     },
   },
     h('label', { for: 'md-name' }, T('Nazwa leku')), name,
@@ -829,6 +848,13 @@ function medForm(med, preset) {
     err,
     h('div', { class: 'actions' },
       med && h('button', { type: 'button', class: 'btn danger', onclick: () => confirmDelete(T('Usunąć lek „{name}” wraz z godzinami?', { name: med.name }), () => {
+        if (spaceId) {   // osoba spoza domu: usuwamy w jej domu
+          const ids = S0.tasks.filter((x) => x.medId === med.id).map((x) => x.id);
+          Cloud.writeRemote(Cloud.householdOf(spaceId), { delTasks: ids, delMeds: [med.id] })
+            .then(() => { S0.tasks = S0.tasks.filter((x) => x.medId !== med.id); S0.meds = S0.meds.filter((x) => x.id !== med.id); remote[spaceId] = { data: S0, at: Date.now() }; render(); refreshRemote(true); })
+            .catch((err) => notice(T('Nie udało się'), friendlyError(err)));
+          return;
+        }
         state.tasks = state.tasks.filter((x) => x.medId !== med.id);
         state.meds = state.meds.filter((x) => x.id !== med.id);
         save(); render();
@@ -837,7 +863,7 @@ function medForm(med, preset) {
   openDialog(med ? T('Edytuj lek') : T('Nowy lek'), form);
   name.focus();
 }
-function refillDialog(m) {
+function refillDialog(m, spaceId) {
   const n = h('input', { type: 'number', id: 'rf-n', min: 1, max: 9999, step: 1, inputmode: 'numeric', value: 30 });
   openDialog(T('Uzupełnij zapas: {name}', { name: m.name }), h('form', {
     onsubmit: (e) => {
@@ -845,6 +871,12 @@ function refillDialog(m) {
       const add = parseFloat(n.value);
       if (!(add > 0)) return;
       m.stock = (m.stock || 0) + add;
+      if (spaceId) {   // osoba spoza domu: zapis do jej domu
+        Cloud.writeRemote(Cloud.householdOf(spaceId), { meds: [m] })
+          .then(() => { closeDialog(); render(); refreshRemote(true); })
+          .catch((err) => notice(T('Nie udało się'), friendlyError(err)));
+        return;
+      }
       save(); closeDialog(); render();
     },
   }, h('label', { for: 'rf-n' }, T('Ile porcji dokładasz?')), n,
@@ -938,14 +970,14 @@ function outsidePeople() {
       const items = itemsOn(new Date()).filter((i) => i.t.medId);
       for (const k of data.members.filter((m) => m.role === 'child')) {
         out.push({
-          key: 'sp:' + sp.id, spaceId: sp.id, member: k,
+          val: `sp:${sp.id}:${k.id}`, spaceId: sp.id, member: k,
           rows: items.filter((i) => i.t.assignee === k.id).map((i) => ({
             taskId: i.t.id, time: i.t.time, title: i.t.title, status: i.status, done: i.done,
             detail: medOf(i.t) ? medDetail(medOf(i.t)) : '',
           })),
           meds: data.meds.filter((md) => medPatientId(md) === k.id).map((md) => {
             const days = stockDays(md);
-            return { name: md.dose ? `${md.name} ${md.dose}` : md.name, stock: md.stock, days, low: days != null && days <= (md.lowDays || 5) };
+            return { raw: md, name: md.dose ? `${md.name} ${md.dose}` : md.name, stock: md.stock, days, low: days != null && days <= (md.lowDays || 5) };
           }),
         });
       }
@@ -971,15 +1003,19 @@ function outsideBlock(p) {
           (r.status === 'overdue' || r.status === 'late') ? h('span', { class: 'badge bad' }, T('Spóźnione')) : null)),
       r.done ? null : h('button', { class: 'btn', onclick: () => markOutside(p.spaceId, r, p.member.id) }, T('Wzięte'))))
       : h('div', { class: 'empty-day' }, T('Brak leków na dziś')),
-    p.meds.map((x) => h('div', { class: 'card' }, h('div', { class: 'body' },
-      h('div', { class: 'title' }, x.name),
-      h('div', { class: 'meta' },
-        x.stock == null ? h('span', {}, T('zapas nie jest liczony'))
-          : h('span', {}, T('Zostało porcji: {n}', { n: fmtNum(x.stock) }) + (x.days != null ? ' · ' + T('starczy na ok. {n} dni', { n: Math.floor(x.days) }) : '')),
-        x.low ? h('span', { class: 'badge bad' }, T('Kończy się')) : null)))),
+    p.meds.map((x) => h('div', { class: 'card' },
+      h('div', { class: 'body' },
+        h('div', { class: 'title' }, x.name),
+        h('div', { class: 'meta' },
+          x.stock == null ? h('span', {}, T('zapas nie jest liczony'))
+            : h('span', {}, T('Zostało porcji: {n}', { n: fmtNum(x.stock) }) + (x.days != null ? ' · ' + T('starczy na ok. {n} dni', { n: Math.floor(x.days) }) : '')),
+          x.low ? h('span', { class: 'badge bad' }, T('Kończy się')) : null)),
+      h('button', { class: 'btn ghost small', onclick: () => refillDialog(x.raw, p.spaceId) }, T('Uzupełnij')),
+      h('button', { class: 'btn ghost small', onclick: () => medForm(x.raw, null, p.spaceId) }, T('Edytuj')))),
     h('div', { class: 'row wrap', style: 'margin:6px 0 14px' },
-      h('button', { class: 'btn ghost small', onclick: () => { setMedsMode(false); Spaces.use(p.spaceId); } }, T('Zarządzaj lekami')),
-      code ? h('button', { class: 'btn ghost small', onclick: () => childCodeDialog(p.member.name, code) }, T('Kod zaproszenia')) : null));
+      h('button', { class: 'btn ghost small', onclick: () => medForm(null, { assignee: p.val }) }, T('+ Dodaj lek dla: {name}', { name: p.member.name })),
+      code ? h('button', { class: 'btn ghost small', onclick: () => childCodeDialog(p.member.name, code) }, T('Kod zaproszenia')) : null,
+      h('button', { class: 'btn ghost small', onclick: () => { setMedsMode(false); Spaces.use(p.spaceId); } }, T('Ustawienia osoby'))));
 }
 function renderMedsMode() {
   refreshRemote(false);                              // w tle: świeże dane osób spoza domu
@@ -991,9 +1027,9 @@ function renderMedsMode() {
   const chips = (inside.length + outside.length) > 1 ? h('div', { class: 'chips filter', role: 'group', 'aria-label': T('Filtr osoby') },
     h('button', { class: 'chip small', 'aria-pressed': String(!medsFilter), onclick: () => { medsFilter = null; render(); } }, T('Wszyscy')),
     inside.map((m) => h('button', { class: 'chip small', 'aria-pressed': String(medsFilter === m.id), onclick: () => { medsFilter = m.id; render(); } }, who(m))),
-    outside.map((p) => h('button', { class: 'chip small', 'aria-pressed': String(medsFilter === p.key + p.member.id), onclick: () => { medsFilter = p.key + p.member.id; render(); } }, who(p.member)))) : null;
+    outside.map((p) => h('button', { class: 'chip small', 'aria-pressed': String(medsFilter === p.val), onclick: () => { medsFilter = p.val; render(); } }, who(p.member)))) : null;
   const showIn = inside.filter((m) => !medsFilter || medsFilter === m.id);
-  const showOut = outside.filter((p) => !medsFilter || medsFilter === p.key + p.member.id);
+  const showOut = outside.filter((p) => !medsFilter || medsFilter === p.val);
   const total = today.length + outside.reduce((n, p) => n + p.rows.length, 0);
   const taken = today.filter((i) => i.done).length + outside.reduce((n, p) => n + p.rows.filter((r) => r.done).length, 0);
   return h('section', {},
@@ -1017,7 +1053,7 @@ function renderMedsMode() {
     h('button', { class: 'btn', style: 'margin:18px 0 6px', onclick: () => Spaces.add('care') }, T('+ Dodaj osobę spoza domu')),
     h('p', { class: 'sub' }, T('Każda osoba spoza domu ma własny kod zaproszenia i widzi tylko swoje leki.')),
     // plusik: lek dla dziecka, seniora albo dla siebie (osobę wybierasz w formularzu; przy filtrze osoby jest już ustawiona)
-    h('button', { class: 'fab', 'aria-label': T('Dodaj lek'), onclick: () => medForm(null, medsFilter && inside.some((m) => m.id === medsFilter) ? { assignee: medsFilter } : null) }, '+'));
+    h('button', { class: 'fab', 'aria-label': T('Dodaj lek'), onclick: () => medForm(null, medsFilter ? { assignee: medsFilter } : null) }, '+'));
 }
 /* Duży ekran podopiecznego: aktualny lek, jeden przycisk "Wziąłem", następny lek. */
 function renderPatient() {
@@ -1226,7 +1262,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-n';
+const APP_VERSION = '2026-11-30-o';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {

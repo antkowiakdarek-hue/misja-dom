@@ -241,6 +241,7 @@ const I18N = (() => {
     'Dodaj osobę spoza domu (np. mamę): dostanie kod zaproszenia, a jej leki zobaczysz tutaj.': 'Ajoute une personne hors de la maison (par ex. ta maman) : elle recevra un code d’invitation et tu verras ses médicaments ici.',
     '+ Dodaj osobę spoza domu': '+ Ajouter une personne hors de la maison',
     'Każda osoba spoza domu ma własny kod zaproszenia i widzi tylko swoje leki.': 'Chaque personne hors de la maison a son propre code d’invitation et ne voit que ses médicaments.',
+    'Ustawienia osoby': 'Réglages de la personne',
     // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',
