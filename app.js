@@ -37,6 +37,7 @@ let planAnchor = new Date(new Date().setHours(0, 0, 0, 0));   // pierwszy dzień
 let planDay = new Date(new Date().setHours(0, 0, 0, 0));      // wybrany dzień w widoku 30 dni
 let draftPeople = [];
 let draftSample = true;
+let medsMode = (() => { try { return localStorage.getItem('po-rowno-mode') === 'meds'; } catch (e) { return false; } })();   // zakładka "Leki: bliska osoba"
 
 function load() {
   try {
@@ -743,8 +744,9 @@ function memberForm(m) {
 }
 
 /* ---------- przestrzeń "Leki": formularz leku, zapasy, ekran podopiecznego ---------- */
-function medForm(med) {
-  const patients = state.members.filter((m) => m.role === 'child');
+function medForm(med, preset) {
+  // lek może mieć dowolny domownik; dzieci i seniorzy na początku listy
+  const patients = [...state.members].sort((a, b) => (a.role === 'child' ? 0 : 1) - (b.role === 'child' ? 0 : 1));
   if (!patients.length) return notice(T('Brak podopiecznego'), T('Najpierw dodaj osobę, która bierze leki (Ustawienia → Osoby).'));
   const existing = med ? medTasks(med) : [];
   const first = existing[0];
@@ -758,7 +760,7 @@ function medForm(med) {
   const name = h('input', { type: 'text', id: 'md-name', value: med ? med.name : '', maxlength: 40, required: true, placeholder: T('np. Metformina') });
   const dose = h('input', { type: 'text', id: 'md-dose', value: med ? med.dose : '', maxlength: 30, placeholder: T('np. 5 ml lub 500 mg') });
   const note = h('input', { type: 'text', id: 'md-note', value: med ? med.note : '', maxlength: 60, placeholder: T('np. z posiłkiem') });
-  const who_ = h('select', { id: 'md-who' }, patients.map((m) => h('option', { value: m.id, selected: m.id === (first ? first.assignee : patients[0].id) }, m.name)));
+  const who_ = h('select', { id: 'md-who' }, patients.map((m) => h('option', { value: m.id, selected: m.id === (first ? first.assignee : (preset && preset.assignee) || patients[0].id) }, m.name)));
   const perDose = h('input', { type: 'number', id: 'md-per', min: 0.25, max: 20, step: 0.25, inputmode: 'decimal', value: med ? med.perDose : 1 });
   const stock = h('input', { type: 'number', id: 'md-stock', min: 0, max: 9999, step: 1, inputmode: 'decimal', value: med && med.stock != null ? med.stock : '', placeholder: T('puste = nie liczymy') });
   const low = h('input', { type: 'number', id: 'md-low', min: 1, max: 60, step: 1, inputmode: 'numeric', value: med ? med.lowDays : 5 });
@@ -849,27 +851,78 @@ function refillDialog(m) {
     h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Dodaj')))));
   n.select();
 }
+const medPatientId = (m) => (medTasks(m)[0] || {}).assignee || '';
+/* Karta leku z zapasem (lista w zakładce Leki i w trybie "Leki: bliska osoba"). */
+function medStockCard(m, withWho = true) {
+  const days = stockDays(m);
+  const lowStock = days != null && days <= (m.lowDays || 5);
+  const patient = member(medPatientId(m));
+  return h('div', { class: 'card' },
+    h('div', { class: 'body' },
+      h('div', { class: 'title' }, m.dose ? `${m.name} ${m.dose}` : m.name),
+      h('div', { class: 'meta' }, withWho && patient && who(patient),
+        m.stock == null ? h('span', {}, T('zapas nie jest liczony'))
+          : h('span', {}, T('Zostało porcji: {n}', { n: fmtNum(m.stock) }) + (days != null ? ' · ' + T('starczy na ok. {n} dni', { n: Math.floor(days) }) : '')),
+        lowStock && h('span', { class: 'badge bad' }, T('Kończy się')))),
+    h('button', { class: 'btn ghost small', onclick: () => refillDialog(m) }, T('Uzupełnij')),
+    h('button', { class: 'btn ghost small', onclick: () => medForm(m) }, T('Edytuj')));
+}
+/* Osoby, które mogą mieć leki: dzieci i seniorzy oraz każdy, komu przypisano jakiś lek. */
+function medPeople() {
+  const withMeds = new Set(state.tasks.filter((t) => t.medId).map((t) => t.assignee));
+  return state.members.filter((m) => m.role === 'child' || withMeds.has(m.id));
+}
+function personChips() {
+  const people = medPeople();
+  if (people.length < 2) return null;
+  return h('div', { class: 'chips filter', role: 'group', 'aria-label': T('Filtr osoby') },
+    h('button', { class: 'chip small', 'aria-pressed': String(!filterMember), onclick: () => { filterMember = null; render(); } }, T('Wszyscy')),
+    people.map((m) => h('button', { class: 'chip small', 'aria-pressed': String(filterMember === m.id), onclick: () => { filterMember = m.id; render(); } }, who(m))));
+}
 function renderStock() {
-  const meds = state.meds || [];
+  const meds = (state.meds || []).filter((m) => !filterMember || medPatientId(m) === filterMember);
   return h('section', {},
     h('h1', {}, T('Leki')),
     h('p', { class: 'sub' }, T('Leki, godziny i zapasy. Odhaczenie leku zmniejsza zapas, a gdy zaczyna brakować, dostaniesz powiadomienie.')),
+    personChips(),
     !meds.length && h('div', { class: 'empty' }, T('Nie dodano jeszcze leków.')),
-    meds.map((m) => {
-      const days = stockDays(m);
-      const lowStock = days != null && days <= (m.lowDays || 5);
-      const patient = member((medTasks(m)[0] || {}).assignee);
-      return h('div', { class: 'card' },
-        h('div', { class: 'body' },
-          h('div', { class: 'title' }, m.dose ? `${m.name} ${m.dose}` : m.name),
-          h('div', { class: 'meta' }, patient && who(patient),
-            m.stock == null ? h('span', {}, T('zapas nie jest liczony'))
-              : h('span', {}, T('Zostało porcji: {n}', { n: fmtNum(m.stock) }) + (days != null ? ' · ' + T('starczy na ok. {n} dni', { n: Math.floor(days) }) : '')),
-            lowStock && h('span', { class: 'badge bad' }, T('Kończy się')))),
-        h('button', { class: 'btn ghost small', onclick: () => refillDialog(m) }, T('Uzupełnij')),
-        h('button', { class: 'btn ghost small', onclick: () => medForm(m) }, T('Edytuj')));
-    }),
-    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => medForm(null) }, T('+ Dodaj lek')));
+    meds.map((m) => medStockCard(m)),
+    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => medForm(null, filterMember ? { assignee: filterMember } : null) }, T('+ Dodaj lek')));
+}
+/* Tryb "Leki: bliska osoba": dzisiejsze leki wszystkich osób z domu, podzielone na osoby (też dzieci z zadań domowych). */
+function medRow({ t, done, status }) {
+  const m = medOf(t);
+  const late = status === 'overdue' || status === 'late';
+  return h('div', { class: `card st-${status}` + (done ? ' done' : '') },
+    h('div', { class: 'time' }, t.time),
+    h('div', { class: 'body' },
+      h('div', { class: 'title' }, t.title),
+      h('div', { class: 'meta' }, m ? medDetail(m) : null,
+        done ? h('span', {}, '✓ ' + fmtTime(done.ts)) : null,
+        late ? h('span', { class: 'badge bad' }, T('Spóźnione')) : null)),
+    done ? h('button', { class: 'btn ghost small', onclick: () => undo(done) }, T('Cofnij'))
+      : h('button', { class: 'btn', onclick: () => complete(t, t.assignee) }, T('Wzięte')));
+}
+function renderMedsMode() {
+  const fm = filterMember; filterMember = null;      // zadania wszystkich osób, niezależnie od filtra w "Dziś"
+  const today = itemsOn(new Date()).filter((i) => i.t.medId);
+  filterMember = fm;
+  const people = medPeople().filter((m) => !filterMember || m.id === filterMember);
+  const allDone = today.filter((i) => i.done).length;
+  return h('section', {},
+    h('h1', {}, T('Leki: bliska osoba')),
+    h('p', { class: 'sub' }, T('Leki wszystkich osób z domu na dziś: {done} z {total} wzięte.', { done: allDone, total: today.length })),
+    personChips(),
+    !people.length && h('div', { class: 'empty' }, T('Nikt nie ma jeszcze leków. Dodaj osobę w Domownikach (np. jako Seniora) i jej lek.')),
+    people.map((m) => {
+      const rows = today.filter((i) => i.t.assignee === m.id);
+      const meds = (state.meds || []).filter((x) => medPatientId(x) === m.id);
+      return h('div', {},
+        h('h2', {}, who(m), ' ', h('span', { class: 'sub' }, roleLabel(m))),
+        rows.length ? rows.map(medRow) : h('div', { class: 'empty-day' }, T('Brak leków na dziś')),
+        meds.map((x) => medStockCard(x, false)),
+        h('button', { class: 'btn ghost small', style: 'margin:6px 0 14px', onclick: () => medForm(null, { assignee: m.id }) }, T('+ Dodaj lek dla: {name}', { name: m.name })));
+    }));
 }
 /* Duży ekran podopiecznego: aktualny lek, jeden przycisk "Wziąłem", następny lek. */
 function renderPatient() {
@@ -916,28 +969,29 @@ function cancelSpaceButton() {
     h('button', { class: 'btn ghost small', onclick: () => Spaces.removeActive() }, T('Anuluj i wróć')));
 }
 /* Przełącznik przestrzeni (Dom | Mama: leki) u góry ekranu. */
-function spaceLabel(s) {
-  if (s.kind !== 'care') {
-    const fam = Spaces.list.filter((x) => x.kind !== 'care');
-    return fam.length > 1 ? `${T('Dom')} ${fam.indexOf(s) + 1}` : T('Dom');   // kilka domów: numerujemy
-  }
-  const several = Spaces.list.filter((x) => x.kind === 'care').length > 1;   // przy kilku osobach dopisujemy imię
-  return T('Leki: bliska osoba') + (several && s.name ? ` (${s.name})` : '');
+function setMedsMode(on) {
+  medsMode = on;
+  try { if (on) localStorage.setItem('po-rowno-mode', 'meds'); else localStorage.removeItem('po-rowno-mode'); } catch (e) { /* nic */ }
 }
+/* Zakładki u góry: "Dom" (cały dom) i "Leki: bliska osoba" (leki wszystkich osób z tego samego domu, z podziałem na osoby).
+   Dawne, osobne przestrzenie z lekami (jeśli ktoś je założył) zostają jako dodatkowe zakładki. */
 function spaceSwitcher() {
   if (Cloud.connected && !isParent()) return null;   // dzieci i seniorzy nie widzą przełącznika
-  const hasCare = Spaces.list.some((x) => x.kind === 'care');
+  const fam = Spaces.list.filter((x) => x.kind !== 'care');
+  const care = Spaces.list.filter((x) => x.kind === 'care');
+  const onFamily = Spaces.kind !== 'care';
+  const toFamily = (id, mode) => { setMedsMode(mode); if (id === Spaces.active) render(); else Spaces.use(id); };
+  const first = (fam.find((x) => x.id === Spaces.active) || fam[0]).id;
   return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Przestrzeń') },
-    Spaces.list.map((s) => h('button', { 'aria-pressed': String(s.id === Spaces.active), onclick: () => Spaces.use(s.id) }, spaceLabel(s))),
-    // stała zakładka na leki bliskiej osoby: pierwsze dotknięcie zakłada pustą przestrzeń z ekranem startowym
-    !hasCare && h('button', { 'aria-pressed': 'false', onclick: () => Spaces.add('care') }, T('Leki: bliska osoba')));
+    fam.map((s, i) => h('button', { 'aria-pressed': String(onFamily && s.id === Spaces.active && !medsMode), onclick: () => toFamily(s.id, false) },
+      fam.length > 1 ? `${T('Dom')} ${i + 1}` : T('Dom'))),
+    h('button', { 'aria-pressed': String(onFamily && medsMode), onclick: () => toFamily(first, true) }, T('Leki: bliska osoba')),
+    care.map((s) => h('button', { 'aria-pressed': String(s.id === Spaces.active), onclick: () => { setMedsMode(false); Spaces.use(s.id); } },
+      T('Leki: {name}', { name: s.name || T('bliska osoba') }))));
 }
 function spacesSection() {
-  if (!isParent()) return null;
-  return [h('h2', {}, T('Opieka na odległość')),
-    h('p', { class: 'sub' }, T('Opiekujesz się kimś, kto mieszka osobno? Dodaj osobną przestrzeń z lekami tej osoby, z własnymi kodami. Osoby z tego samego domu dodawaj po prostu w Domownikach.')),
-    h('div', { class: 'row wrap' },
-      h('button', { class: 'btn ghost', onclick: () => Spaces.add('care') }, T('+ Leki osoby mieszkającej osobno'))),
+  if (!isParent() || Spaces.active === 'main') return null;
+  return [h('h2', {}, T('Ta przestrzeń')),
     Spaces.active !== 'main' && h('div', { class: 'row wrap', style: 'margin-top:10px' },
       h('button', { class: 'btn danger', onclick: () => confirmDelete(
         T('Ta przestrzeń zniknie z tego telefonu. Dane w chmurze zostają, a dołączyć możesz ponownie kodem.'),
@@ -1079,7 +1133,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-j';
+const APP_VERSION = '2026-11-30-k';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
@@ -1573,6 +1627,11 @@ function render() {
   if (CARE) { const p = state.members.find((m) => m.role === 'child'); if (p) Spaces.setName(p.name); }
   if (isPatientView()) {   // podopieczny: tylko duży ekran z lekiem, bez zakładek
     app.replaceChildren(renderPatient());
+    nav.replaceChildren(); nav.hidden = true;
+    return;
+  }
+  if (medsMode && isParent() && !CARE) {   // zakładka u góry "Leki: bliska osoba": same leki, bez dolnej listwy
+    app.replaceChildren(...[spaceSwitcher(), renderMedsMode()].filter(Boolean));
     nav.replaceChildren(); nav.hidden = true;
     return;
   }

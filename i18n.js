@@ -232,6 +232,10 @@ const I18N = (() => {
     'porcji: {n}': 'portions : {n}', 'np. 5 ml lub 500 mg': 'ex. 5 ml ou 500 mg', 'Dawka (porcja)': 'Dose (portion)',
     'Ile porcji na raz?': 'Combien de portions à la fois ?', 'Zapas (liczba porcji)': 'Stock (nombre de portions)',
     'Ile porcji dokładasz?': 'Combien de portions ajoutes-tu ?', 'Zostało porcji: {n}': 'Il reste {n} portions',
+    'Leki: {name}': 'Médicaments : {name}', 'bliska osoba': 'proche', 'Ta przestrzeń': 'Cet espace',
+    'Leki wszystkich osób z domu na dziś: {done} z {total} wzięte.': 'Les médicaments de toutes les personnes de la maison aujourd’hui : {done} sur {total} pris.',
+    'Nikt nie ma jeszcze leków. Dodaj osobę w Domownikach (np. jako Seniora) i jej lek.': 'Personne n’a encore de médicaments. Ajoute la personne dans les Membres (par ex. comme Senior), puis son médicament.',
+    'Brak leków na dziś': 'Aucun médicament aujourd’hui', '+ Dodaj lek dla: {name}': '+ Ajouter un médicament pour : {name}',
     // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',
