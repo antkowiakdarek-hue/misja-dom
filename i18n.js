@@ -218,6 +218,7 @@ const I18N = (() => {
     'Opiekujesz się kimś, kto mieszka osobno? Dodaj osobną przestrzeń z lekami tej osoby, z własnymi kodami. Osoby z tego samego domu dodawaj po prostu w Domownikach.': 'Tu t’occupes de quelqu’un qui vit ailleurs ? Ajoute un espace séparé avec ses médicaments et ses propres codes. Les personnes de la même maison s’ajoutent simplement dans les Membres.',
     '+ Leki osoby mieszkającej osobno': '+ Médicaments d’une personne vivant ailleurs', '+ Drugi dom rodzinny': '+ Deuxième maison familiale',
     'Senior: uproszczony, duży ekran z lekami': 'Senior : écran simplifié et grand avec les médicaments',
+    'Leki bliska osoba': 'Médicaments d’un proche',
     // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',

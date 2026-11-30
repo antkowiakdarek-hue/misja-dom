@@ -902,7 +902,11 @@ function renderPatient() {
     ...foot);
 }
 /* Przełącznik przestrzeni (Dom | Mama: leki) u góry ekranu. */
-function spaceLabel(s) { return s.kind === 'care' ? T('{name}: leki', { name: s.name || T('Leki') }) : T('Dom'); }
+function spaceLabel(s) {
+  if (s.kind !== 'care') return T('Dom');
+  const several = Spaces.list.filter((x) => x.kind === 'care').length > 1;   // przy kilku osobach dopisujemy imię
+  return T('Leki bliska osoba') + (several && s.name ? ` (${s.name})` : '');
+}
 function spaceSwitcher() {
   if (Spaces.list.length < 2) return null;
   return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Przestrzeń') },
@@ -1041,7 +1045,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-c';
+const APP_VERSION = '2026-11-30-d';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
