@@ -361,10 +361,35 @@ const Cloud = (() => {
     if (configured && meta.householdId) runSync();
   };
   api.retry = () => runSync();
+  /* Dom i dane połączenia innej przestrzeni z tego urządzenia (np. osoby spoza domu). */
+  const metaOf = (spaceId) => read(Spaces.key('po-rowno-cloud-v1', spaceId), {}) || {};
+  api.householdOf = (spaceId) => metaOf(spaceId).householdId || '';
+  api.childCodeOf = (spaceId) => metaOf(spaceId).childCode || '';
   /* Identyfikatory wszystkich domów z tego urządzenia (do zapisu subskrypcji push w każdym z nich). */
-  api.allHouseholdIds = () => Spaces.list
-    .map((s) => (read(Spaces.key(META_KEY.replace(/-[^-]+$/, (m) => (Spaces.active === 'main' ? m : '')) , s.id), {}) || {}).householdId)
-    .filter(Boolean);
+  api.allHouseholdIds = () => Spaces.list.map((s) => metaOf(s.id).householdId).filter(Boolean);
+  /* Podgląd innego domu (tylko odczyt): ostatnie dwa dni, leki i zadania. Nie zmienia stanu aplikacji. */
+  api.peek = async (hid) => {
+    await ensureClient();
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const since = d0.getTime() - 2 * 864e5;
+    const [m, t, l, md] = await Promise.all([
+      sb.from('members').select('*').eq('household_id', hid).order('pos').order('id'),
+      sb.from('tasks').select('*').eq('household_id', hid).order('pos').order('id'),
+      sb.from('log').select('*').eq('household_id', hid).gte('ts', since).order('ts', { ascending: false }).limit(500),
+      sb.from('meds').select('*').eq('household_id', hid).order('pos').order('id'),
+    ]);
+    for (const r of [m, t, l, md]) if (r.error) throw r.error;
+    return {
+      members: m.data.map(COLS.members.fromRow), tasks: t.data.map(COLS.tasks.fromRow),
+      log: l.data.map(COLS.log.fromRow).sort((a, b) => a.ts - b.ts), meds: md.data.map(COLS.meds.fromRow), school: [],
+    };
+  };
+  /* Opiekun odhacza lek osoby z innego domu ("Wzięte"). */
+  api.logTaken = async (hid, entry) => {
+    await ensureClient();
+    const { error } = await sb.from('log').insert(COLS.log.toRow(entry, hid));
+    if (error) throw error;
+  };
 
   return api;
 })();
