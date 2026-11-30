@@ -113,6 +113,7 @@ const I18N = (() => {
     'Tryb': 'Mode', 'Auto': 'Auto', 'Jasny': 'Clair', 'Ciemny': 'Sombre', 'Motyw kolorów': 'Thème de couleurs',
     'Leśny': 'Forêt', 'Morski': 'Mer', 'Fioletowy': 'Violet', 'Słoneczny': 'Soleil',
     'Rozmiar tekstu': 'Taille du texte', 'Normalny': 'Normal', 'Większy': 'Plus grand', 'Największy': 'Très grand',
+    'Wszystko wzięte': 'Tout est pris',
     'Zostało: {n}': 'Reste : {n}', 'Wszystko zrobione': 'Tout est fait', 'Brak zadań': 'Aucune tâche',
     // powiadomienia
     'Powiadomienia': 'Notifications', 'Telefon da znać o nowym zadaniu i gdy zadanie jest spóźnione.': 'Le téléphone te prévient d’une nouvelle tâche et quand une tâche est en retard.',

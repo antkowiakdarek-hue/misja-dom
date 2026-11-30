@@ -907,9 +907,14 @@ function medPeople() {
 function personChips() {
   const people = medPeople();
   if (people.length < 2) return null;
-  return h('div', { class: 'chips filter', role: 'group', 'aria-label': T('Filtr osoby') },
-    h('button', { class: 'chip small', 'aria-pressed': String(!filterMember), onclick: () => { filterMember = null; render(); } }, T('Wszyscy')),
-    people.map((m) => h('button', { class: 'chip small', 'aria-pressed': String(filterMember === m.id), onclick: () => { filterMember = m.id; render(); } }, who(m))));
+  return personTiles(people);
+}
+/* Mały filtr osoby w kolorach domowników (Plan, Leki w przestrzeni opiekuna). */
+function personTiles(people) {
+  const tile = (id, name, color) => tileBtn({ name, color, pressed: (filterMember || null) === id, onclick: () => { filterMember = id; render(); } });
+  return h('div', { class: 'tiles compact', role: 'group', 'aria-label': T('Filtr osoby') },
+    tile(null, T('Wszyscy'), themeColor()),
+    people.map((m) => tile(m.id, m.name, m.color)));
 }
 function renderStock() {
   const meds = (state.meds || []).filter((m) => !filterMember || medPatientId(m) === filterMember);
@@ -1024,10 +1029,12 @@ function renderMedsMode() {
   filterMember = fm;
   const inside = medPeople();
   const outside = outsidePeople();
-  const chips = (inside.length + outside.length) > 1 ? h('div', { class: 'chips filter', role: 'group', 'aria-label': T('Filtr osoby') },
-    h('button', { class: 'chip small', 'aria-pressed': String(!medsFilter), onclick: () => { medsFilter = null; render(); } }, T('Wszyscy')),
-    inside.map((m) => h('button', { class: 'chip small', 'aria-pressed': String(medsFilter === m.id), onclick: () => { medsFilter = m.id; render(); } }, who(m))),
-    outside.map((p) => h('button', { class: 'chip small', 'aria-pressed': String(medsFilter === p.val), onclick: () => { medsFilter = p.val; render(); } }, who(p.member)))) : null;
+  const medTile = (val, name, color, list) => { const x = tileInfo(list); return tileBtn({ name, color, bad: x.bad, warn: x.warn, pressed: (medsFilter || null) === val,
+    sub: x.total === 0 ? T('Brak leków na dziś') : x.left === 0 ? T('Wszystko wzięte') : T('Zostało: {n}', { n: x.left }), onclick: () => { medsFilter = val; render(); } }); };
+  const chips = (inside.length + outside.length) > 1 ? h('div', { class: 'tiles', role: 'group', 'aria-label': T('Filtr osoby') },
+    medTile(null, T('Wszyscy'), themeColor(), [...today, ...outside.flatMap((p) => p.rows)]),
+    inside.map((m) => medTile(m.id, m.name, m.color, today.filter((i) => i.t.assignee === m.id))),
+    outside.map((p) => medTile(p.val, p.member.name, p.member.color, p.rows))) : null;
   const showIn = inside.filter((m) => !medsFilter || medsFilter === m.id);
   const showOut = outside.filter((p) => !medsFilter || medsFilter === p.val);
   const total = today.length + outside.reduce((n, p) => n + p.rows.length, 0);
@@ -1262,7 +1269,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-p';
+const APP_VERSION = '2026-11-30-q';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1569,24 +1576,32 @@ function inkOn(hex) {
   const n = parseInt(String(hex).replace('#', ''), 16);
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150 ? '#1a1a1a' : '#fff';
 }
+/* Jeden kafelek w stylu całej aplikacji: kolor osoby (albo motywu), nazwa, podpis, kropka pilności, opcjonalny pasek. */
+function tileBtn({ name, color, sub, bad, warn, pressed, onclick, bar }) {
+  return h('button', {
+    class: 'tile', type: 'button', 'aria-pressed': pressed == null ? null : String(pressed),
+    style: `--c:${color};--tc:${inkOn(color)}`, onclick,
+  }, h('b', {}, name), sub ? h('small', {}, sub) : null,
+  bar != null && h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(0, Math.min(100, bar))}%` })),
+  (bad || warn) && h('span', { class: 'st ' + (bad ? 'bad' : 'warn'), 'aria-label': bad ? T('Spóźnione') : T('Zaraz') }));
+}
+const themeColor = () => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#2f6f5e';
+/* Stan listy pozycji (każda z polami done i status): ile zostało i czy coś jest pilne. */
+function tileInfo(list) {
+  const left = list.filter((i) => !i.done).length;
+  return {
+    left, total: list.length,
+    bad: list.some((i) => !i.done && (i.status === 'late' || i.status === 'overdue' || i.status === 'missed')),
+    warn: list.some((i) => !i.done && i.status === 'soon'),
+  };
+}
+const tileSub = (x) => x.total === 0 ? T('Brak zadań') : x.left === 0 ? T('Wszystko zrobione') : T('Zostało: {n}', { n: x.left });
 /* Kafelki osób (filtr): kolor domownika, ile zostało i kropka pilności. */
 function memberTiles(allItems) {
-  const info = (list) => {
-    const left = list.filter((i) => !i.done).length;
-    const bad = list.some((i) => !i.done && (i.status === 'late' || i.status === 'overdue' || i.status === 'missed'));
-    const warn = list.some((i) => !i.done && i.status === 'soon');
-    return { left, total: list.length, bad, warn };
-  };
-  const sub = (x) => x.total === 0 ? T('Brak zadań') : x.left === 0 ? T('Wszystko zrobione') : T('Zostało: {n}', { n: x.left });
-  const tile = (id, name, color, x) => h('button', {
-    class: 'tile', type: 'button', 'aria-pressed': String((filterMember || null) === id),
-    style: `--c:${color};--tc:${inkOn(color)}`, onclick: () => { filterMember = id; render(); },
-  }, h('b', {}, name), h('small', {}, sub(x)),
-  (x.bad || x.warn) && h('span', { class: 'st ' + (x.bad ? 'bad' : 'warn'), 'aria-label': x.bad ? T('Spóźnione') : T('Zaraz') }));
-  const prim = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#2f6f5e';
+  const tile = (id, name, color, x) => tileBtn({ name, color, sub: tileSub(x), bad: x.bad, warn: x.warn, pressed: (filterMember || null) === id, onclick: () => { filterMember = id; render(); } });
   return h('div', { class: 'tiles', role: 'group', 'aria-label': T('Filtr osoby') },
-    tile(null, T('Wszyscy'), prim, info(allItems)),
-    state.members.map((m) => tile(m.id, m.name, m.color, info(allItems.filter((i) => i.t.assignee === m.id)))));
+    tile(null, T('Wszyscy'), themeColor(), tileInfo(allItems)),
+    state.members.map((m) => tile(m.id, m.name, m.color, tileInfo(allItems.filter((i) => i.t.assignee === m.id)))));
 }
 
 function renderTasks() {
@@ -1658,9 +1673,8 @@ function renderStats() {
     h('div', { class: 'seg', role: 'group' },
       h('button', { 'aria-pressed': String(range === 'week'), onclick: () => { range = 'week'; render(); } }, T('Ten tydzień')),
       h('button', { 'aria-pressed': String(range === 'month'), onclick: () => { range = 'month'; render(); } }, T('Ostatnie 2 tygodnie'))),
-    rows.map(({ m, p, pct }) => h('div', { class: 'bar-row' },
-      h('div', { class: 'bar-head' }, who(m), h('span', {}, T('{p} pkt · {pct}%', { p, pct }))),
-      h('div', { class: 'bar' }, h('i', { style: `--c:${m.color};width:${(p / max) * 100}%` })))),
+    h('div', { class: 'tiles' }, rows.map(({ m, p, pct }) =>
+      tileBtn({ name: m.name, color: m.color, sub: T('{p} pkt · {pct}%', { p, pct }), bar: (p / max) * 100 }))),
     h('div', { class: 'note' }, note),
     recent.length > 0 && h('h2', {}, T('Ostatnio zrobione')),
     recent.length > 0 && h('ul', { class: 'log' }, recent.map((l) => {
@@ -1680,9 +1694,8 @@ function renderHome() {
     pushSection(),
     CARE ? null : schoolSection(),
     parent && h('h2', {}, CARE ? T('Osoby') : T('Domownicy')),
-    parent && state.members.map((m) => h('div', { class: 'card' },
-      h('button', { class: 'body', onclick: () => memberForm(m) }, h('div', { class: 'title' }, who(m)), h('div', { class: 'meta' }, roleLabel(m))),
-      h('button', { class: 'btn ghost small', onclick: () => memberForm(m) }, T('Edytuj')))),
+    parent && h('div', { class: 'tiles' }, state.members.map((m) =>
+      tileBtn({ name: m.name, color: m.color, sub: roleLabel(m) + ' · ' + T('Edytuj'), onclick: () => memberForm(m) }))),
     parent && state.members.length < COLORS.length && h('form', {
       onsubmit: (e) => {
         e.preventDefault();
@@ -1715,7 +1728,7 @@ function planRow({ t, done, status }, d) {
     ? (canApprove(t) ? () => approveDialog(t) : isAuthor(t) || parent ? () => taskForm(t, d ? { day: d } : null) : null)
     : () => taskForm(t, d ? { day: d } : null);
   const disabled = pending ? !onTap : ((!parent && !isOwnSelf(t)) || past);
-  return h('button', { class: `prow st-${status}`, disabled, onclick: onTap || undefined, 'aria-label': pending ? T('{title} (czeka na potwierdzenie)', { title: t.title }) : t.title },
+  return h('button', { class: `prow st-${status}`, style: m ? `--c:${m.color}` : null, disabled, onclick: onTap || undefined, 'aria-label': pending ? T('{title} (czeka na potwierdzenie)', { title: t.title }) : t.title },
     h('span', { class: 'ptime' }, isTimed(t) ? t.time : ''),
     h('span', { class: 'ptitle' }, (isTransfer(t) && pending ? '⇄ ' : '') + t.title),
     m && h('i', { class: 'dot', style: `--c:${m.color}`, title: m.name }),
@@ -1791,9 +1804,7 @@ function renderPlan() {
   return h('section', {},
     h('h1', {}, T('Plan')),
     h('p', { class: 'sub' }, isParent() ? T('Zadania na kolejne dni. Dotknij zadania, żeby je zmienić, albo „+”, żeby dodać nowe.') : T('Twoje zadania na kolejne dni.')),
-    isParent() && state.members.length > 1 && h('div', { class: 'chips filter', role: 'group', 'aria-label': T('Filtr osoby') },
-      h('button', { class: 'chip small', 'aria-pressed': String(!filterMember), onclick: () => { filterMember = null; render(); } }, T('Wszyscy')),
-      state.members.map((m) => h('button', { class: 'chip small', 'aria-pressed': String(filterMember === m.id), onclick: () => { filterMember = m.id; render(); } }, who(m)))),
+    isParent() && state.members.length > 1 && personTiles(state.members),
     h('div', { class: 'seg', role: 'group' },
       h('button', { 'aria-pressed': String(planMode === 'week'), onclick: () => { planMode = 'week'; render(); } }, T('7 dni')),
       h('button', { 'aria-pressed': String(planMode === 'month'), onclick: () => { planMode = 'month'; render(); } }, T('30 dni'))),
