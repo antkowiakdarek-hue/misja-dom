@@ -213,6 +213,11 @@ const I18N = (() => {
     'Osoby, kody i ustawienia.': 'Personnes, codes et réglages.', 'Połączenie z telefonem podopiecznego': 'Connexion au téléphone de la personne aidée',
     'Połącz telefony, żeby podopieczny dostawał przypomnienia, a Ty alarmy, gdy lek nie zostanie wzięty.': 'Relie les téléphones pour que la personne aidée reçoive les rappels et toi les alertes quand un médicament n’est pas pris.',
     'Połącz telefony': 'Relier les téléphones',
+    'Leki, godziny i zapasy. Odhaczenie leku zmniejsza zapas, a gdy zaczyna brakować, dostaniesz powiadomienie.': 'Médicaments, horaires et stocks. Cocher une prise diminue le stock, et tu es prévenu quand il commence à manquer.',
+    'Opieka na odległość': 'Aide à distance',
+    'Opiekujesz się kimś, kto mieszka osobno? Dodaj osobną przestrzeń z lekami tej osoby, z własnymi kodami. Osoby z tego samego domu dodawaj po prostu w Domownikach.': 'Tu t’occupes de quelqu’un qui vit ailleurs ? Ajoute un espace séparé avec ses médicaments et ses propres codes. Les personnes de la même maison s’ajoutent simplement dans les Membres.',
+    '+ Leki osoby mieszkającej osobno': '+ Médicaments d’une personne vivant ailleurs', '+ Drugi dom rodzinny': '+ Deuxième maison familiale',
+    'Senior: uproszczony, duży ekran z lekami': 'Senior : écran simplifié et grand avec les médicaments',
     // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',

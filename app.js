@@ -150,7 +150,8 @@ function approverOf(t) {
 /* Kto może dodawać zadania: rodzic zawsze, dziecko (jako propozycje) tylko w podłączonym domu z wybranym profilem. */
 function canAdd() { return isParent() || (Cloud.connected && Boolean(meId())); }
 /* Podopieczny w przestrzeni "Leki" widzi tylko duży ekran z lekiem do wzięcia. */
-const isPatientView = () => CARE && Cloud.connected && !isParent();
+const isSimpleMe = () => { const m = member(meId()); return Boolean(m && m.simple); };   // senior z uproszczonym ekranem
+const isPatientView = () => Cloud.connected && !isParent() && (CARE || isSimpleMe());
 
 /* ---------- leki ---------- */
 const medOf = (t) => (state.meds || []).find((m) => m.id === t.medId) || null;
@@ -360,7 +361,7 @@ function pendingTransferOf(t, dateKey) {
   return state.tasks.find((x) => isPending(x) && x.transferOf === t.id && x.transferDay === dateKey) || null;
 }
 function canTransfer(t, day) {
-  if (CARE) return false;   // leków się nie przekazuje
+  if (CARE || t.medId) return false;   // leków się nie przekazuje
   if (!Cloud.connected || !meId() || isPending(t) || t.deleted) return false;
   if (t.assignee !== meId() || !isTimed(t) || !occursOn(t, day)) return false;
   const dk = dayKey(day);
@@ -601,7 +602,7 @@ function askWho(task) {
 }
 
 function taskForm(task, preset) {
-  if (CARE && (!task || task.medId)) return medForm(task ? medOf(task) : null);   // w przestrzeni "Leki" zadanie to lek
+  if ((CARE && !task) || (task && task.medId)) return medForm(task ? medOf(task) : null);   // lek ma własny formularz (w przestrzeni "Leki" każde nowe zadanie to lek)
   const isNew = !task;
   const p = preset || {};
   const t = task || { title: '', weight: 2, repeat: p.date ? 'none' : 'daily', time: '', days: [], date: p.date || '', assignee: p.assignee || (!isParent() ? (meId() || null) : null) };
@@ -718,11 +719,13 @@ function taskForm(task, preset) {
 function memberForm(m) {
   const input = h('input', { type: 'text', id: 'm-name', value: m.name, maxlength: 24, required: true });
   const roleSel = h('select', { id: 'm-role' }, Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === m.role }, l)));
+  const simple = h('input', { type: 'checkbox', id: 'm-simple', checked: Boolean(m.simple) });
   openDialog(T('Domownik'), h('form', {
-    onsubmit: (e) => { e.preventDefault(); const n = input.value.trim(); if (n) { m.name = n; m.role = roleSel.value; save(); closeDialog(); render(); } },
+    onsubmit: (e) => { e.preventDefault(); const n = input.value.trim(); if (n) { m.name = n; m.role = roleSel.value; m.simple = m.role === 'child' && simple.checked; save(); closeDialog(); render(); } },
   },
     h('label', { for: 'm-name' }, T('Imię')), input,
     h('label', { for: 'm-role' }, T('Rola')), roleSel,
+    h('label', { class: 'check', for: 'm-simple' }, simple, T('Senior: uproszczony, duży ekran z lekami')),
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn danger', onclick: () => confirmDelete(
         T('Usunąć {name}? Jego wcześniejsze wpisy znikną z podziału.', { name: m.name }), () => {
@@ -841,8 +844,8 @@ function refillDialog(m) {
 function renderStock() {
   const meds = state.meds || [];
   return h('section', {},
-    h('h1', {}, T('Zapasy')),
-    h('p', { class: 'sub' }, T('Ile tabletek zostało. Odhaczenie leku zmniejsza zapas, a gdy zaczyna brakować, dostaniesz powiadomienie.')),
+    h('h1', {}, T('Leki')),
+    h('p', { class: 'sub' }, T('Leki, godziny i zapasy. Odhaczenie leku zmniejsza zapas, a gdy zaczyna brakować, dostaniesz powiadomienie.')),
     !meds.length && h('div', { class: 'empty' }, T('Nie dodano jeszcze leków.')),
     meds.map((m) => {
       const days = stockDays(m);
@@ -907,11 +910,11 @@ function spaceSwitcher() {
 }
 function spacesSection() {
   if (!isParent()) return null;
-  return [h('h2', {}, T('Dom i leki')),
-    h('p', { class: 'sub' }, T('Na jednym telefonie możesz mieć rodzinę i leki dla bliskiej osoby. Każda przestrzeń ma własne kody.')),
+  return [h('h2', {}, T('Opieka na odległość')),
+    h('p', { class: 'sub' }, T('Opiekujesz się kimś, kto mieszka osobno? Dodaj osobną przestrzeń z lekami tej osoby, z własnymi kodami. Osoby z tego samego domu dodawaj po prostu w Domownikach.')),
     h('div', { class: 'row wrap' },
-      h('button', { class: 'btn ghost', onclick: () => Spaces.add('care') }, T('+ Leki dla bliskiej osoby')),
-      h('button', { class: 'btn ghost', onclick: () => Spaces.add('family') }, T('+ Dom rodzinny')))];
+      h('button', { class: 'btn ghost', onclick: () => Spaces.add('care') }, T('+ Leki osoby mieszkającej osobno')),
+      h('button', { class: 'btn ghost', onclick: () => Spaces.add('family') }, T('+ Drugi dom rodzinny')))];
 }
 /* Pierwsze uruchomienie przestrzeni "Leki": opiekun i podopieczny. */
 function renderCareSetup() {
@@ -920,7 +923,7 @@ function renderCareSetup() {
   const go = () => {
     const a = me.value.trim(), b = pat.value.trim();
     if (!a || !b) return notice(T('Uzupełnij imiona'), T('Wpisz swoje imię i imię osoby, której przypominamy o lekach.'));
-    state.members = [{ id: uid(), name: a, role: 'parent', color: COLORS[0] }, { id: uid(), name: b, role: 'child', color: COLORS[1] }];
+    state.members = [{ id: uid(), name: a, role: 'parent', color: COLORS[0] }, { id: uid(), name: b, role: 'child', color: COLORS[1], simple: true }];
     Spaces.setName(b);
     save(); render();
     if (Cloud.configured) withBusy(T('Tworzenie…'), async () => { await Cloud.create(); await Cloud.claim(state.members[0].id); });
@@ -1038,7 +1041,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-b';
+const APP_VERSION = '2026-11-30-c';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
@@ -1142,8 +1145,7 @@ function renderSetup() {
     Cloud.configured && h('div', { class: 'sub', style: 'margin-top:24px' },
       T('Ktoś z domowników już założył dom?'), ' ',
       h('button', { class: 'btn ghost small', onclick: joinDialog }, T('Mam kod zaproszenia'))),
-    h('div', { class: 'sub', style: 'margin-top:12px' }, T('Szukasz przypominania o lekach?'), ' ',
-      h('button', { class: 'btn ghost small', onclick: () => { Spaces.setKind('care'); location.reload(); } }, T('Leki dla bliskiej osoby'))));
+    null);
 }
 
 function deleteTaskEverywhere(task) {
@@ -1288,7 +1290,7 @@ function taskCard({ t, done, status }) {
     // (w przestrzeni "Leki" karta pokazuje też dawkę i uwagę)
     h('button', { class: 'body', disabled: !editable, onclick: () => taskForm(t, { day: viewDay }), 'aria-label': editable ? T('Edytuj: {title}', { title: t.title }) : t.title },
       h('div', { class: 'title' }, t.title),
-      h('div', { class: 'meta' }, CARE ? null : dots(t.weight), t.deleted ? h('span', {}, T('zadanie usunięte')) : h('span', {}, CARE && medOf(t) ? medDetail(medOf(t)) : scheduleText(t)),
+      h('div', { class: 'meta' }, t.medId ? null : dots(t.weight), t.deleted ? h('span', {}, T('zadanie usunięte')) : h('span', {}, t.medId && medOf(t) ? medDetail(medOf(t)) : scheduleText(t)),
         done ? h('span', {}, '✓ ', m ? m.name : T('ktoś'), ' · ', fmtTime(done.ts)) : (m && who(m)), badge,
         t.createdBy && t.createdBy !== t.assignee && member(t.createdBy) && h('span', {}, T('od:'), ' ', member(t.createdBy).name),
         outgoing && h('span', { class: 'badge wait' }, T('Przekazanie czeka: {name}', { name: outTo ? outTo.name : '…' })))),
@@ -1297,7 +1299,7 @@ function taskCard({ t, done, status }) {
     isToday
       ? (done
         ? (canUndo && h('button', { class: 'btn ghost small', onclick: () => undo(done) }, T('Cofnij')))
-        : h('button', { class: 'btn', onclick: () => onDone(t) }, CARE ? T('Wzięte') : T('Zrobione')))
+        : h('button', { class: 'btn', onclick: () => onDone(t) }, (CARE || t.medId) ? T('Wzięte') : T('Zrobione')))
       : null);
 }
 
@@ -1514,8 +1516,8 @@ function renderPlan() {
 
 function renderNav() {
   const items = [['tasks', '✓', T('Dziś')], ['plan', '▦', T('Plan')]];
-  if (CARE) items.push(['stock', '▣', T('Zapasy')]);
-  else if (isParent()) items.push(['stats', '◔', T('Podział')]);
+  if (isParent()) items.push(['stock', '✚', T('Leki')]);
+  if (isParent() && !CARE) items.push(['stats', '◔', T('Podział')]);
   items.push(CARE ? ['home', '⚙', T('Ustawienia')] : ['home', '⌂', T('Dom')]);
   return items.map(([id, icon, label]) =>
     h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { tab = id; render(); window.scrollTo(0, 0); } },
@@ -1536,7 +1538,7 @@ function render() {
     nav.replaceChildren(); nav.hidden = true;
     return;
   }
-  if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && !CARE)) tab = 'tasks';
+  if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && !isParent())) tab = 'tasks';
   nav.hidden = false;
   const view = tab === 'stats' ? renderStats() : tab === 'stock' ? renderStock() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks();
   app.replaceChildren(...[spaceSwitcher(), view].filter(Boolean));

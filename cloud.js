@@ -22,8 +22,8 @@ const Cloud = (() => {
   /* Mapowanie obiektów aplikacji <-> wiersze bazy. */
   const COLS = {
     members: {
-      toRow: (o, h, i) => ({ id: o.id, household_id: h, name: o.name, color: o.color, role: o.role || 'parent', pos: i }),
-      fromRow: (r) => ({ id: r.id, name: r.name, color: r.color, role: r.role || 'parent' }),
+      toRow: (o, h, i) => ({ id: o.id, household_id: h, name: o.name, color: o.color, role: o.role || 'parent', simple: Boolean(o.simple), pos: i }),
+      fromRow: (r) => ({ id: r.id, name: r.name, color: r.color, role: r.role || 'parent', simple: Boolean(r.simple) }),
     },
     tasks: {
       toRow: (o, h, i) => ({
@@ -153,7 +153,7 @@ const Cloud = (() => {
       const table = c.table || name;
       if (isChild && name === 'members') continue;   // dziecko nie zmienia domowników
       if (name === 'school' && (schoolDown || !isChild || isCareHome())) continue;   // plan lekcji wysyła tylko dziecko (rodzic ma wgląd)
-      if (name === 'meds' && (isChild || !isCareHome())) continue;   // leki zmienia tylko opiekun, i tylko w domu opieki
+      if (name === 'meds' && isChild) continue;   // leki zmienia tylko rodzic/opiekun
       const snap = snapshot[name] || {};
       const all = new Map((state[name] || []).map((o, i) => [o.id, { o, i }]));
       // dziecko wysyła tylko własne propozycje zadań (czekające na potwierdzenie) oraz własne odhaczenia
@@ -186,7 +186,7 @@ const Cloud = (() => {
         let { error } = await sb.from(table).upsert(up);
         // baza bez nowych kolumn (jeszcze nie zaktualizowana): zapisz bez nich zamiast psuć synchronizację
         // usuwamy po jednej brakującej kolumnie (z komunikatu błędu), żeby reszta nowych pól nadal się zapisywała
-        const optional = ['skip_dates', 'proposed_by', 'status', 'transfer_of', 'transfer_day', 'med_id', 'end_date', 'created_by'];
+        const optional = ['skip_dates', 'proposed_by', 'status', 'transfer_of', 'transfer_day', 'med_id', 'end_date', 'created_by', 'simple'];
         for (let n = 0; n < optional.length && error && /column/i.test(error.message || ''); n++) {
           const col = optional.find((k) => (error.message || '').includes(k) && up.some((r) => k in r));
           if (!col) break;
@@ -226,12 +226,9 @@ const Cloud = (() => {
       if (sc.error) { if (missingTable(sc.error)) schoolDown = true; else throw sc.error; }
       else school = sc.data.map(COLS.school.fromRow);
     }
-    let meds = [];
-    if (isCareHome()) {
-      const md = await sb.from('meds').select('*').eq('household_id', hid).order('pos').order('id');
-      if (md.error) throw md.error;
-      meds = md.data.map(COLS.meds.fromRow);
-    }
+    const md = await sb.from('meds').select('*').eq('household_id', hid).order('pos').order('id');
+    if (md.error) throw md.error;
+    const meds = md.data.map(COLS.meds.fromRow);
     return {
       members: m.data.map(COLS.members.fromRow),
       tasks: t.data.map(COLS.tasks.fromRow),
@@ -280,7 +277,6 @@ const Cloud = (() => {
     const ch = sb.channel('po-rowno');
     for (const [key, c] of Object.entries(COLS)) {
       if (c.optional) continue;   // opcjonalne tabele w osobnym kanale: ich brak nie psuje reszty
-      if (key === 'meds' && !isCareHome()) continue;
       ch.on('postgres_changes', { event: '*', schema: 'public', table: c.table || key }, () => scheduleSync(250));
     }
     ch.subscribe();
