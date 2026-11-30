@@ -108,6 +108,12 @@ const I18N = (() => {
     'Odświeżanie…': 'Actualisation…', 'sprawdzanie…': 'vérification…', 'brak': 'aucun', 'brak danych': 'pas de données',
     'Informacje': 'Informations', 'Wersja aplikacji:': 'Version de l’appli :', 'Pamięć podręczna (service worker):': 'Cache (service worker) :',
     'Odśwież aplikację': 'Actualiser l’appli', 'Język': 'Langue',
+    // wygląd
+    'Wygląd': 'Apparence', 'Wygląd zmienia się tylko na tym telefonie.': 'L’apparence ne change que sur ce téléphone.',
+    'Tryb': 'Mode', 'Auto': 'Auto', 'Jasny': 'Clair', 'Ciemny': 'Sombre', 'Motyw kolorów': 'Thème de couleurs',
+    'Leśny': 'Forêt', 'Morski': 'Mer', 'Fioletowy': 'Violet', 'Słoneczny': 'Soleil',
+    'Rozmiar tekstu': 'Taille du texte', 'Normalny': 'Normal', 'Większy': 'Plus grand', 'Największy': 'Très grand',
+    'Zostało: {n}': 'Reste : {n}', 'Wszystko zrobione': 'Tout est fait', 'Brak zadań': 'Aucune tâche',
     // powiadomienia
     'Powiadomienia': 'Notifications', 'Telefon da znać o nowym zadaniu i gdy zadanie jest spóźnione.': 'Le téléphone te prévient d’une nouvelle tâche et quand une tâche est en retard.',
     'Najpierw wybierz swój profil powyżej, żeby powiadomienia trafiały do Ciebie.': 'Choisis d’abord ton profil ci-dessus pour recevoir les notifications.',

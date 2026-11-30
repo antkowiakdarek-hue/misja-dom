@@ -1,5 +1,5 @@
 // Service worker: network-first, z kopią offline.
-const CACHE = 'po-rowno-v8';
+const CACHE = 'po-rowno-v9';
 const LANG_CACHE = 'po-rowno-lang';   // tu strona zapisuje wybrany język (pl/fr)
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'spaces.js', 'cloud.js', 'push.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 

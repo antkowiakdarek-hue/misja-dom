@@ -1262,7 +1262,47 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-o';
+const APP_VERSION = '2026-11-30-p';
+
+/* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
+const LOOK_KEY = 'misja-dom-look';
+const THEMES = [
+  ['forest', T('Leśny'), '#2f6f5e', '#e6efeb', '#f6f5f1'],
+  ['sea', T('Morski'), '#2f62b0', '#e3ecfa', '#f4f7fc'],
+  ['violet', T('Fioletowy'), '#6a47c4', '#efe8ff', '#f3f0fb'],
+  ['sun', T('Słoneczny'), '#b8601f', '#fbeadb', '#fdf6ef'],
+];
+function getLook() { try { return JSON.parse(localStorage.getItem(LOOK_KEY)) || {}; } catch (e) { return {}; } }
+function applyLook() {
+  const l = getLook(), el = document.documentElement;
+  const set = (k, v) => { if (v) el.dataset[k] = v; else delete el.dataset[k]; };
+  set('theme', l.theme && l.theme !== 'forest' ? l.theme : '');
+  set('mode', l.mode === 'light' || l.mode === 'dark' ? l.mode : '');
+  set('size', l.size === 'l' || l.size === 'xl' ? l.size : '');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const th = THEMES.find((t) => t[0] === (l.theme || 'forest'));
+  if (meta && th) meta.setAttribute('content', th[2]);
+}
+function setLook(patch) {
+  try { localStorage.setItem(LOOK_KEY, JSON.stringify({ ...getLook(), ...patch })); } catch (e) { /* brak miejsca */ }
+  applyLook(); render();
+}
+function lookSection() {
+  const l = getLook();
+  const seg = (key, opts, cur) => h('div', { class: 'seg', role: 'group' },
+    opts.map(([v, label]) => h('button', { type: 'button', 'aria-pressed': String(cur === v), onclick: () => setLook({ [key]: v }) }, label)));
+  return [h('h2', {}, T('Wygląd')),
+    h('p', { class: 'sub' }, T('Wygląd zmienia się tylko na tym telefonie.')),
+    h('label', {}, T('Tryb')),
+    seg('mode', [['auto', T('Auto')], ['light', T('Jasny')], ['dark', T('Ciemny')]], l.mode === 'light' || l.mode === 'dark' ? l.mode : 'auto'),
+    h('label', {}, T('Motyw kolorów')),
+    h('div', { class: 'themes' }, THEMES.map(([id, name, c1, c2, c3]) =>
+      h('button', { type: 'button', class: 'theme', 'aria-pressed': String((l.theme || 'forest') === id), onclick: () => setLook({ theme: id }) },
+        h('span', { class: 'sw' }, h('i', { style: `background:${c1}` }), h('i', { style: `background:${c2}` }), h('i', { style: `background:${c3}` })), name))),
+    h('label', {}, T('Rozmiar tekstu')),
+    seg('size', [['m', T('Normalny')], ['l', T('Większy')], ['xl', T('Największy')]], l.size === 'l' || l.size === 'xl' ? l.size : 'm')];
+}
+applyLook();
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
@@ -1524,6 +1564,31 @@ function taskCard({ t, done, status }) {
       : null);
 }
 
+/* Kolor tekstu na kafelku w kolorze domownika (ciemny na jasnych kolorach). */
+function inkOn(hex) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150 ? '#1a1a1a' : '#fff';
+}
+/* Kafelki osób (filtr): kolor domownika, ile zostało i kropka pilności. */
+function memberTiles(allItems) {
+  const info = (list) => {
+    const left = list.filter((i) => !i.done).length;
+    const bad = list.some((i) => !i.done && (i.status === 'late' || i.status === 'overdue' || i.status === 'missed'));
+    const warn = list.some((i) => !i.done && i.status === 'soon');
+    return { left, total: list.length, bad, warn };
+  };
+  const sub = (x) => x.total === 0 ? T('Brak zadań') : x.left === 0 ? T('Wszystko zrobione') : T('Zostało: {n}', { n: x.left });
+  const tile = (id, name, color, x) => h('button', {
+    class: 'tile', type: 'button', 'aria-pressed': String((filterMember || null) === id),
+    style: `--c:${color};--tc:${inkOn(color)}`, onclick: () => { filterMember = id; render(); },
+  }, h('b', {}, name), h('small', {}, sub(x)),
+  (x.bad || x.warn) && h('span', { class: 'st ' + (x.bad ? 'bad' : 'warn'), 'aria-label': x.bad ? T('Spóźnione') : T('Zaraz') }));
+  const prim = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#2f6f5e';
+  return h('div', { class: 'tiles', role: 'group', 'aria-label': T('Filtr osoby') },
+    tile(null, T('Wszyscy'), prim, info(allItems)),
+    state.members.map((m) => tile(m.id, m.name, m.color, info(allItems.filter((i) => i.t.assignee === m.id)))));
+}
+
 function renderTasks() {
   const parent = isParent();
   const me = meId();
@@ -1531,7 +1596,8 @@ function renderTasks() {
   const isToday = dayOffset === 0, past = dayOffset < 0;
   let items = isToday ? todayItems(new Date()) : itemsFor(viewDay);
   if (!parent) items = items.filter((i) => !i.t.assignee || i.t.assignee === me);
-  else if (filterMember) items = items.filter((i) => i.t.assignee === filterMember);
+  const allItems = items;   // kafelki domowników liczą zadania przed filtrem osoby
+  if (parent && filterMember) items = items.filter((i) => i.t.assignee === filterMember);
   const todo = items.filter((i) => !i.done), done = items.filter((i) => i.done);
   const total = items.length;
   const pct = total ? Math.round((done.length / total) * 100) : 0;
@@ -1546,9 +1612,7 @@ function renderTasks() {
     h('p', { class: 'sub' }, dateText),
     dayNav(),
     past && h('div', { class: 'note' }, T('Historia z ostatnich {n} dni. Starsze dni usuwają się automatycznie.', { n: HISTORY_DAYS })),
-    parent && state.members.length > 1 && h('div', { class: 'chips filter', role: 'group', 'aria-label': T('Filtr osoby') },
-      h('button', { class: 'chip small', 'aria-pressed': String(!filterMember), onclick: () => { filterMember = null; render(); } }, T('Wszyscy')),
-      state.members.map((m) => h('button', { class: 'chip small', 'aria-pressed': String(filterMember === m.id), onclick: () => { filterMember = m.id; render(); } }, who(m)))),
+    parent && state.members.length > 1 && memberTiles(allItems),
     schoolBanner(viewDay),
     !parent && !me && h('div', { class: 'note' }, T('Nie wybrano Twojego profilu.') + ' ',
       h('button', { class: 'btn small', onclick: chooseMeDialog }, T('Wybierz, kim jesteś'))),
@@ -1629,6 +1693,7 @@ function renderHome() {
       },
     }, h('div', { class: 'row' }, input, roleSel, h('button', { type: 'submit', class: 'btn' }, T('Dodaj')))),
     spacesSection(),
+    lookSection(),
     langSection(),
     parent && h('h2', {}, T('Dane')),
     parent && h('button', { class: 'btn danger', onclick: () => confirmDelete(
