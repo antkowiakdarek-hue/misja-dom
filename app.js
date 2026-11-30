@@ -939,6 +939,15 @@ function spacesSection() {
         T('Ta przestrzeń zniknie z tego telefonu. Dane w chmurze zostają, a dołączyć możesz ponownie kodem.'),
         () => { Push.disable().catch(() => {}).finally(() => Cloud.leave().finally(() => Spaces.removeActive())); }, T('Tak, usuń przestrzeń')) }, T('Usuń tę przestrzeń z telefonu')))];
 }
+/* Okno z kodem dla podopiecznego (pokazuje się po założeniu przestrzeni "Leki"). */
+function childCodeDialog(name, code) {
+  openDialog(T('Kod dla: {name}', { name }),
+    h('p', {}, T('Na telefonie osoby, która bierze leki: otwórz aplikację z ikony, dotknij „Mam kod zaproszenia”, wpisz ten kod i wybierz swoje imię.')),
+    h('div', { class: 'card' }, h('div', { class: 'body' }, h('div', { class: 'code' }, code)),
+      h('button', { class: 'btn ghost small', onclick: () => copyText(code) }, T('Kopiuj'))),
+    h('p', { class: 'sub' }, T('Kod znajdziesz też później w Ustawieniach. Nie wysyłaj go nikomu poza tą osobą.')),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeDialog }, 'OK')));
+}
 /* Pierwsze uruchomienie przestrzeni "Leki": opiekun i podopieczny. */
 function renderCareSetup() {
   const me = h('input', { type: 'text', id: 'cs-me', maxlength: 24, placeholder: T('Twoje imię'), autocomplete: 'off' });
@@ -949,7 +958,10 @@ function renderCareSetup() {
     state.members = [{ id: uid(), name: a, role: 'parent', color: COLORS[0] }, { id: uid(), name: b, role: 'child', color: COLORS[1], simple: true }];
     Spaces.setName(b);
     save(); render();
-    if (Cloud.configured) withBusy(T('Tworzenie…'), async () => { await Cloud.create(); await Cloud.claim(state.members[0].id); });
+    if (Cloud.configured) {
+      withBusy(T('Tworzenie…'), async () => { await Cloud.create(); await Cloud.claim(state.members[0].id); })
+        .then((ok) => { if (ok && Cloud.childCode) childCodeDialog(b, Cloud.childCode); });   // od razu pokaż kod dla podopiecznego
+    }
   };
   return h('section', {},
     spaceSwitcher(), langPicker(),
@@ -1063,7 +1075,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-f';
+const APP_VERSION = '2026-11-30-g';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {

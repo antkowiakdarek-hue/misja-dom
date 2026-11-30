@@ -224,6 +224,9 @@ const I18N = (() => {
     'Ta przestrzeń zniknie z tego telefonu. Dane w chmurze zostają, a dołączyć możesz ponownie kodem.': 'Cet espace disparaîtra de ce téléphone. Les données restent dans le cloud et tu pourras rejoindre à nouveau avec le code.',
     'Tak, usuń przestrzeń': 'Oui, supprimer l’espace', 'Usuń tę przestrzeń z telefonu': 'Supprimer cet espace du téléphone',
     'Anuluj i wróć': 'Annuler et revenir',
+    'Kod dla: {name}': 'Code pour : {name}',
+    'Na telefonie osoby, która bierze leki: otwórz aplikację z ikony, dotknij „Mam kod zaproszenia”, wpisz ten kod i wybierz swoje imię.': 'Sur le téléphone de la personne qui prend les médicaments : ouvre l’appli depuis l’icône, touche « J’ai un code d’invitation », saisis ce code et choisis ton prénom.',
+    'Kod znajdziesz też później w Ustawieniach. Nie wysyłaj go nikomu poza tą osobą.': 'Tu retrouveras aussi le code plus tard dans les Réglages. Ne l’envoie à personne d’autre.',
     // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',
