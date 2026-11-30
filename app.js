@@ -997,7 +997,7 @@ function renderMedsMode() {
   const total = today.length + outside.reduce((n, p) => n + p.rows.length, 0);
   const taken = today.filter((i) => i.done).length + outside.reduce((n, p) => n + p.rows.filter((r) => r.done).length, 0);
   return h('section', {},
-    h('h1', {}, T('Leki: bliska osoba')),
+    h('h1', {}, T('Leki')),
     h('p', { class: 'sub' }, T('Leki wszystkich osób na dziś: {done} z {total} wzięte.', { done: taken, total })),
     chips,
     outside.length === 0 && h('div', { class: 'note' }, T('Dodaj osobę spoza domu (np. mamę): dostanie kod zaproszenia, a jej leki zobaczysz tutaj.') + ' ',
@@ -1015,7 +1015,9 @@ function renderMedsMode() {
     showOut.length > 0 && h('h2', { style: 'margin-top:18px' }, T('Poza domem')),
     showOut.map(outsideBlock),
     h('button', { class: 'btn', style: 'margin:18px 0 6px', onclick: () => Spaces.add('care') }, T('+ Dodaj osobę spoza domu')),
-    h('p', { class: 'sub' }, T('Każda osoba spoza domu ma własny kod zaproszenia i widzi tylko swoje leki.')));
+    h('p', { class: 'sub' }, T('Każda osoba spoza domu ma własny kod zaproszenia i widzi tylko swoje leki.')),
+    // plusik: lek dla dziecka, seniora albo dla siebie (osobę wybierasz w formularzu; przy filtrze osoby jest już ustawiona)
+    h('button', { class: 'fab', 'aria-label': T('Dodaj lek'), onclick: () => medForm(null, medsFilter && inside.some((m) => m.id === medsFilter) ? { assignee: medsFilter } : null) }, '+'));
 }
 /* Duży ekran podopiecznego: aktualny lek, jeden przycisk "Wziąłem", następny lek. */
 function renderPatient() {
@@ -1078,7 +1080,7 @@ function spaceSwitcher() {
     fam.map((s, i) => h('button', { 'aria-pressed': String(onFamily && s.id === Spaces.active && !medsMode), onclick: () => toFamily(s.id, false) },
       fam.length > 1 ? `${T('Dom')} ${i + 1}` : T('Dom'))),
     // jedna zakładka na leki: domownicy i osoby spoza domu (te mają własne przestrzenie, do których wchodzi się z tej zakładki)
-    h('button', { 'aria-pressed': String(!onFamily || medsMode), onclick: () => toFamily(first, true) }, T('Leki: bliska osoba')));
+    h('button', { 'aria-pressed': String(!onFamily || medsMode), onclick: () => toFamily(first, true) }, T('Leki')));
 }
 function spacesSection() {
   if (!isParent() || Spaces.active === 'main') return null;
@@ -1224,7 +1226,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-m';
+const APP_VERSION = '2026-11-30-n';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
@@ -1699,7 +1701,7 @@ function renderPlan() {
 
 function renderNav() {
   const items = [['tasks', '✓', T('Dziś')], ['plan', '▦', T('Plan')]];
-  if (isParent()) items.push(['stock', '℞', T('Leki')]);
+  if (CARE) items.push(['stock', '℞', T('Leki')]);   // tylko w przestrzeni osoby spoza domu; w domu leki są w zakładce u góry
   if (isParent() && !CARE) items.push(['stats', '◔', T('Podział')]);
   items.push(CARE ? ['home', '⚙', T('Ustawienia')] : ['home', '⌂', T('Dom')]);
   return items.map(([id, icon, label]) =>
@@ -1726,7 +1728,7 @@ function render() {
     nav.replaceChildren(); nav.hidden = true;
     return;
   }
-  if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && !isParent())) tab = 'tasks';
+  if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && (!isParent() || !CARE))) tab = 'tasks';
   nav.hidden = false;
   const view = tab === 'stats' ? renderStats() : tab === 'stock' ? renderStock() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks();
   app.replaceChildren(...[spaceSwitcher(), view].filter(Boolean));
