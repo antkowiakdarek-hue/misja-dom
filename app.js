@@ -10,6 +10,11 @@ const COLORS = ['#e4572e', '#17a2a0', '#e0a800', '#6aa335', '#8d5cf6', '#e0568f'
 const WEIGHTS = { 1: T('Lekkie'), 2: T('Średnie'), 3: T('Ciężkie') };
 const REPEATS = { daily: T('Codziennie'), days: T('Wybrane dni tygodnia'), weekly: T('Raz w tygodniu (dowolny dzień)'), none: T('Jednorazowo') };
 const ROLES = CARE ? { parent: T('Opiekun'), child: T('Podopieczny') } : { parent: T('Rodzic'), child: T('Dziecko') };
+/* Wybór roli przy dodawaniu osoby: rodzic (pełne prawa), dziecko (widzi swoje zadania) albo senior (jak dziecko, ale z dużym ekranem z lekami). */
+const ROLE_OPTS = CARE ? [['parent', ROLES.parent], ['child', ROLES.child]] : [['parent', ROLES.parent], ['child', ROLES.child], ['senior', T('Senior')]];
+const roleLabel = (m) => (m.simple && !CARE ? T('Senior') : ROLES[m.role]);
+const roleOf = (v) => (v === 'senior' ? { role: 'child', simple: true } : { role: v, simple: CARE && v === 'child' });
+const roleValue = (m) => (m.simple && !CARE ? 'senior' : m.role);
 const DAY_SHORT = FR ? ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'] : ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const SAMPLE_TASKS = [
@@ -222,7 +227,7 @@ function canEditSchool(memberId) {
 }
 /* Dzieci, których plan pokazujemy (dziecko: siebie, rodzic: wszystkie albo wybrane). */
 function schoolKids() {
-  let kids = state.members.filter((m) => m.role === 'child');
+  let kids = state.members.filter((m) => m.role === 'child' && !m.simple);
   if (!isParent()) kids = kids.filter((m) => m.id === meId());
   else if (filterMember) kids = kids.filter((m) => m.id === filterMember);
   return kids;
@@ -331,7 +336,7 @@ function schoolEditor(memberId) {
   openDialog(T('Plan lekcji: {name}', { name: m.name }), form);
 }
 function schoolSection() {
-  const kids = state.members.filter((mm) => mm.role === 'child' && (isParent() || mm.id === meId()));
+  const kids = state.members.filter((mm) => mm.role === 'child' && !mm.simple && (isParent() || mm.id === meId()));   // senior nie ma planu lekcji
   if (!kids.length) return null;
   const out = [h('h2', {}, T('Plan lekcji')),
     h('p', { class: 'sub' }, isParent() && Cloud.connected ? T('Plan wpisuje dziecko, Ty masz wgląd.') : T('Godziny w szkole i droga do domu. Aplikacja ostrzeże, gdy zadanie wypada w czasie lekcji.'))];
@@ -399,7 +404,7 @@ function transferDialog(t, day) {
       return;
     }
     closeDialog(); sendTransfer(t, dk, m.id);
-  } }, who(m), ' · ', ROLES[m.role]));
+  } }, who(m), ' · ', roleLabel(m)));
   openDialog(T('Przekaż zadanie'),
     h('p', {}, T('„{title}” ({time}, {day}). Wybierz, kto ma je przejąć.', { title: t.title, time: t.time, day: dayWordFor(day) })),
     h('div', { class: 'chips' }, chips),
@@ -627,7 +632,7 @@ function taskForm(task, preset) {
   const submitBtn = h('button', { type: 'submit', class: 'btn' }, T('Zapisz'));
   const assignee = h('select', { id: 'f-assignee', onchange: () => updateHint() },
     h('option', { value: '' }, T('Dla wszystkich (wspólne)')),
-    state.members.map((m) => h('option', { value: m.id, selected: m.id === t.assignee }, `${m.name} (${ROLES[m.role].toLowerCase()})`)));
+    state.members.map((m) => h('option', { value: m.id, selected: m.id === t.assignee }, `${m.name} (${roleLabel(m).toLowerCase()})`)));
   // dziecko nie zmienia osoby w swoim zadaniu dla siebie (to byłaby nowa propozycja dla kogoś innego)
   if (!isNew && !isParent() && !isPending(task)) assignee.disabled = true;
   /* Informacja, czy zadanie trafi do potwierdzenia, i odpowiednia etykieta przycisku. */
@@ -718,14 +723,13 @@ function taskForm(task, preset) {
 
 function memberForm(m) {
   const input = h('input', { type: 'text', id: 'm-name', value: m.name, maxlength: 24, required: true });
-  const roleSel = h('select', { id: 'm-role' }, Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === m.role }, l)));
-  const simple = h('input', { type: 'checkbox', id: 'm-simple', checked: Boolean(m.simple) });
+  const roleSel = h('select', { id: 'm-role' }, ROLE_OPTS.map(([v, l]) => h('option', { value: v, selected: v === roleValue(m) }, l)));
   openDialog(T('Domownik'), h('form', {
-    onsubmit: (e) => { e.preventDefault(); const n = input.value.trim(); if (n) { m.name = n; m.role = roleSel.value; m.simple = m.role === 'child' && simple.checked; save(); closeDialog(); render(); } },
+    onsubmit: (e) => { e.preventDefault(); const n = input.value.trim(); if (n) { m.name = n; Object.assign(m, roleOf(roleSel.value)); save(); closeDialog(); render(); } },
   },
     h('label', { for: 'm-name' }, T('Imię')), input,
     h('label', { for: 'm-role' }, T('Rola')), roleSel,
-    h('label', { class: 'check', for: 'm-simple' }, simple, T('Senior: uproszczony, duży ekran z lekami')),
+    h('p', { class: 'sub hint' }, CARE ? T('Opiekun ustawia leki i dostaje alarmy. Podopieczny widzi swoje leki i je potwierdza.') : T('Rodzic ustawia zadania i leki i widzi wszystko. Dziecko widzi tylko swoje zadania. Senior to jak dziecko, ale z dużym, uproszczonym ekranem z lekami.')),
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn danger', onclick: () => confirmDelete(
         T('Usunąć {name}? Jego wcześniejsze wpisy znikną z podziału.', { name: m.name }), () => {
@@ -914,12 +918,15 @@ function spaceLabel(s) {
     return fam.length > 1 ? `${T('Dom')} ${fam.indexOf(s) + 1}` : T('Dom');   // kilka domów: numerujemy
   }
   const several = Spaces.list.filter((x) => x.kind === 'care').length > 1;   // przy kilku osobach dopisujemy imię
-  return T('Leki bliska osoba') + (several && s.name ? ` (${s.name})` : '');
+  return T('Leki: bliska osoba') + (several && s.name ? ` (${s.name})` : '');
 }
 function spaceSwitcher() {
-  if (Spaces.list.length < 2) return null;
+  if (Cloud.connected && !isParent()) return null;   // dzieci i seniorzy nie widzą przełącznika
+  const hasCare = Spaces.list.some((x) => x.kind === 'care');
   return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Przestrzeń') },
-    Spaces.list.map((s) => h('button', { 'aria-pressed': String(s.id === Spaces.active), onclick: () => Spaces.use(s.id) }, spaceLabel(s))));
+    Spaces.list.map((s) => h('button', { 'aria-pressed': String(s.id === Spaces.active), onclick: () => Spaces.use(s.id) }, spaceLabel(s))),
+    // stała zakładka na leki bliskiej osoby: pierwsze dotknięcie zakłada pustą przestrzeń z ekranem startowym
+    !hasCare && h('button', { 'aria-pressed': 'false', onclick: () => Spaces.add('care') }, T('Leki: bliska osoba')));
 }
 function spacesSection() {
   if (!isParent()) return null;
@@ -992,7 +999,7 @@ function chooseMeDialog() {
   const chips = cands.map((m) => h('button', {
     type: 'button', class: 'chip' + (m.id === Cloud.me ? ' sug' : ''),
     onclick: () => { closeDialog(); withBusy(T('Zapisywanie…'), () => Cloud.claim(m.id)); },
-  }, who(m), ' · ', ROLES[m.role]));
+  }, who(m), ' · ', roleLabel(m)));
   openDialog(T('Kim jesteś na tym urządzeniu?'), h('p', { class: 'sub' }, T('Dzięki temu zadania odhaczysz jako ta osoba.')),
     h('div', { class: 'chips' }, chips), h('div', { class: 'actions' }, cancelBtn()));
 }
@@ -1056,7 +1063,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-e';
+const APP_VERSION = '2026-11-30-f';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
@@ -1126,15 +1133,15 @@ function renderSetup() {
   if (CARE) return renderCareSetup();
   const nameInput = h('input', { type: 'text', id: 's-name', maxlength: 24, placeholder: T('Imię domownika'), autocomplete: 'off' });
   const roleSel = h('select', { id: 's-role', 'aria-label': T('Rola') },
-    Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === (draftPeople.length ? 'child' : 'parent') }, l)));
+    ROLE_OPTS.map(([v, l]) => h('option', { value: v, selected: v === (draftPeople.length ? 'child' : 'parent') }, l)));
   const add = () => {
     const n = nameInput.value.trim();
     if (!n || draftPeople.length >= COLORS.length) return;
-    draftPeople.push({ name: n, role: roleSel.value }); render();
+    draftPeople.push({ name: n, ...roleOf(roleSel.value) }); render();
     document.getElementById('s-name').focus();
   };
   const list = h('ul', { class: 'setup-list' }, draftPeople.map((p, i) =>
-    h('li', {}, h('span', {}, who({ name: p.name, color: COLORS[i % COLORS.length] }), ' · ', ROLES[p.role]),
+    h('li', {}, h('span', {}, who({ name: p.name, color: COLORS[i % COLORS.length] }), ' · ', roleLabel(p)),
       h('button', { class: 'btn ghost small', onclick: () => { draftPeople.splice(i, 1); render(); } }, T('Usuń')))));
   const form = h('form', { onsubmit: (e) => { e.preventDefault(); add(); } },
     h('div', { class: 'row' }, nameInput, roleSel, h('button', { type: 'submit', class: 'btn ghost' }, T('Dodaj'))));
@@ -1149,7 +1156,7 @@ function renderSetup() {
     h('button', {
       class: 'btn', disabled: draftPeople.length === 0,
       onclick: () => {
-        state.members = draftPeople.map((p, i) => ({ id: uid(), name: p.name, role: p.role, color: COLORS[i % COLORS.length] }));
+        state.members = draftPeople.map((p, i) => ({ id: uid(), name: p.name, role: p.role, simple: Boolean(p.simple), color: COLORS[i % COLORS.length] }));
         if (draftSample) {
           state.tasks = SAMPLE_TASKS.map(([title, weight, repeat, time, days]) =>
             ({ id: uid(), title: T(title), weight, repeat, time, days: days || [], date: '', assignee: null }));
@@ -1402,7 +1409,7 @@ function renderStats() {
 function renderHome() {
   const parent = isParent();
   const input = h('input', { type: 'text', id: 'h-name', maxlength: 24, placeholder: T('Imię nowego domownika'), autocomplete: 'off' });
-  const roleSel = h('select', { id: 'h-role', 'aria-label': T('Rola') }, Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === 'child' }, l)));
+  const roleSel = h('select', { id: 'h-role', 'aria-label': T('Rola') }, ROLE_OPTS.map(([v, l]) => h('option', { value: v, selected: v === 'child' }, l)));
   return h('section', {},
     h('h1', {}, CARE ? T('Ustawienia') : T('Dom')),
     h('p', { class: 'sub' }, parent ? (CARE ? T('Osoby, kody i ustawienia.') : T('Domownicy i ustawienia.')) : T('Twoje urządzenie i ustawienia.')),
@@ -1411,14 +1418,14 @@ function renderHome() {
     CARE ? null : schoolSection(),
     parent && h('h2', {}, CARE ? T('Osoby') : T('Domownicy')),
     parent && state.members.map((m) => h('div', { class: 'card' },
-      h('button', { class: 'body', onclick: () => memberForm(m) }, h('div', { class: 'title' }, who(m)), h('div', { class: 'meta' }, ROLES[m.role])),
+      h('button', { class: 'body', onclick: () => memberForm(m) }, h('div', { class: 'title' }, who(m)), h('div', { class: 'meta' }, roleLabel(m))),
       h('button', { class: 'btn ghost small', onclick: () => memberForm(m) }, T('Edytuj')))),
     parent && state.members.length < COLORS.length && h('form', {
       onsubmit: (e) => {
         e.preventDefault();
         const n = input.value.trim();
         if (!n) return;
-        state.members.push({ id: uid(), name: n, role: roleSel.value, color: nextColor() });
+        state.members.push({ id: uid(), name: n, ...roleOf(roleSel.value), color: nextColor() });
         save(); render();
       },
     }, h('div', { class: 'row' }, input, roleSel, h('button', { type: 'submit', class: 'btn' }, T('Dodaj')))),
