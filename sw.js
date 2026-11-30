@@ -49,6 +49,7 @@ const FR_BODIES = [
   [/^Spóźnione o (\d+) min \(miało być zrobione o (\d\d:\d\d)\)$/, (m, n, h) => `En retard de ${n} min (devait être faite à ${h})`],
   [/^(.*): lek miał być wzięty o (\d\d:\d\d)$/, (m, a, h) => `${a} : le médicament devait être pris à ${h}`],
   [/^Wystarczy na ok\. (\d+) dni \(zostało ([\d.]+) tabl\.\)\. Czas na receptę\.$/, (m, n, s) => `Il en reste pour environ ${n} jours (${s} comprimés). Pense à l’ordonnance.`],
+  [/^Wystarczy na ok\. (\d+) dni \(zostało porcji: ([\d.]+)\)\. Czas na receptę\.$/, (m, n, s) => `Il en reste pour environ ${n} jours (${s} portions). Pense à l’ordonnance.`],
   [/^Zadanie zostaje u Ciebie\.$/, () => 'La tâche reste chez toi.'],
   [/^Zadanie nie zostało potwierdzone\.$/, () => 'La tâche n’a pas été validée.'],
 ];

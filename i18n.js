@@ -229,6 +229,9 @@ const I18N = (() => {
     'Kod znajdziesz też później w Ustawieniach. Nie wysyłaj go nikomu poza tą osobą.': 'Tu retrouveras aussi le code plus tard dans les Réglages. Ne l’envoie à personne d’autre.',
     'Na stałe': 'En continu', 'Na stałe?': 'En continu ?', 'Tak': 'Oui', 'Nie': 'Non', 'Dni kuracji': 'Jours du traitement',
     'Jak długo? Dotknij +, żeby dołożyć kolejny dzień': 'Combien de temps ? Touche + pour ajouter un jour', 'Dołóż dzień': 'Ajouter un jour', 'Odejmij dzień': 'Retirer un jour',
+    'porcji: {n}': 'portions : {n}', 'np. 5 ml lub 500 mg': 'ex. 5 ml ou 500 mg', 'Dawka (porcja)': 'Dose (portion)',
+    'Ile porcji na raz?': 'Combien de portions à la fois ?', 'Zapas (liczba porcji)': 'Stock (nombre de portions)',
+    'Ile porcji dokładasz?': 'Combien de portions ajoutes-tu ?', 'Zostało porcji: {n}': 'Il reste {n} portions',
     // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',

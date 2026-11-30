@@ -172,7 +172,7 @@ function stockDays(m) {
   return per > 0 ? m.stock / per : null;
 }
 function medDetail(m) {
-  return [T('{n} tabl.', { n: fmtNum(m.perDose || 1) }), m.note].filter(Boolean).join(' · ');
+  return [T('porcji: {n}', { n: fmtNum(m.perDose || 1) }), m.note].filter(Boolean).join(' · ');
 }
 
 /* ---------- plan lekcji ---------- */
@@ -756,7 +756,7 @@ function medForm(med) {
   let courseDays = first && first.endDate ? Math.max(1, Math.round((new Date(first.endDate + 'T00:00') - today0) / 864e5) + 1) : 1;
   const times = existing.length ? [...new Set(existing.map((t) => t.time))].sort() : ['08:00'];
   const name = h('input', { type: 'text', id: 'md-name', value: med ? med.name : '', maxlength: 40, required: true, placeholder: T('np. Metformina') });
-  const dose = h('input', { type: 'text', id: 'md-dose', value: med ? med.dose : '', maxlength: 30, placeholder: T('np. 500 mg') });
+  const dose = h('input', { type: 'text', id: 'md-dose', value: med ? med.dose : '', maxlength: 30, placeholder: T('np. 5 ml lub 500 mg') });
   const note = h('input', { type: 'text', id: 'md-note', value: med ? med.note : '', maxlength: 60, placeholder: T('np. z posiłkiem') });
   const who_ = h('select', { id: 'md-who' }, patients.map((m) => h('option', { value: m.id, selected: m.id === (first ? first.assignee : patients[0].id) }, m.name)));
   const perDose = h('input', { type: 'number', id: 'md-per', min: 0.25, max: 20, step: 0.25, inputmode: 'decimal', value: med ? med.perDose : 1 });
@@ -815,14 +815,14 @@ function medForm(med) {
     },
   },
     h('label', { for: 'md-name' }, T('Nazwa leku')), name,
-    h('label', { for: 'md-dose' }, T('Dawka')), dose,
+    h('label', { for: 'md-dose' }, T('Dawka (porcja)')), dose,
     h('label', { for: 'md-note' }, T('Uwaga')), note,
     h('label', { for: 'md-who' }, T('Dla kogo?')), who_,
     h('label', {}, T('Na stałe?')), permBox, courseWrap,
     h('label', {}, T('O jakich godzinach?')), timeBox,
     h('button', { type: 'button', class: 'btn ghost small', onclick: () => { times.push('12:00'); draw(); } }, T('+ Dodaj godzinę')),
-    h('label', { for: 'md-per' }, T('Ile tabletek na raz?')), perDose,
-    h('label', { for: 'md-stock' }, T('Zapas (tabletek)')), stock,
+    h('label', { for: 'md-per' }, T('Ile porcji na raz?')), perDose,
+    h('label', { for: 'md-stock' }, T('Zapas (liczba porcji)')), stock,
     h('label', { for: 'md-low' }, T('Ostrzegaj, gdy starczy na tyle dni lub mniej')), low,
     err,
     h('div', { class: 'actions' },
@@ -845,7 +845,7 @@ function refillDialog(m) {
       m.stock = (m.stock || 0) + add;
       save(); closeDialog(); render();
     },
-  }, h('label', { for: 'rf-n' }, T('Ile tabletek dokładasz?')), n,
+  }, h('label', { for: 'rf-n' }, T('Ile porcji dokładasz?')), n,
     h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Dodaj')))));
   n.select();
 }
@@ -864,7 +864,7 @@ function renderStock() {
           h('div', { class: 'title' }, m.dose ? `${m.name} ${m.dose}` : m.name),
           h('div', { class: 'meta' }, patient && who(patient),
             m.stock == null ? h('span', {}, T('zapas nie jest liczony'))
-              : h('span', {}, T('Zostało {n} tabl.', { n: fmtNum(m.stock) }) + (days != null ? ' · ' + T('starczy na ok. {n} dni', { n: Math.floor(days) }) : '')),
+              : h('span', {}, T('Zostało porcji: {n}', { n: fmtNum(m.stock) }) + (days != null ? ' · ' + T('starczy na ok. {n} dni', { n: Math.floor(days) }) : '')),
             lowStock && h('span', { class: 'badge bad' }, T('Kończy się')))),
         h('button', { class: 'btn ghost small', onclick: () => refillDialog(m) }, T('Uzupełnij')),
         h('button', { class: 'btn ghost small', onclick: () => medForm(m) }, T('Edytuj')));
@@ -1079,7 +1079,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-h';
+const APP_VERSION = '2026-11-30-i';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
