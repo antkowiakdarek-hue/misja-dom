@@ -228,7 +228,7 @@ const I18N = (() => {
     'Na telefonie osoby, która bierze leki: otwórz aplikację z ikony, dotknij „Mam kod zaproszenia”, wpisz ten kod i wybierz swoje imię.': 'Sur le téléphone de la personne qui prend les médicaments : ouvre l’appli depuis l’icône, touche « J’ai un code d’invitation », saisis ce code et choisis ton prénom.',
     'Kod znajdziesz też później w Ustawieniach. Nie wysyłaj go nikomu poza tą osobą.': 'Tu retrouveras aussi le code plus tard dans les Réglages. Ne l’envoie à personne d’autre.',
     'Na stałe': 'En continu', 'Na stałe?': 'En continu ?', 'Tak': 'Oui', 'Nie': 'Non', 'Dni kuracji': 'Jours du traitement',
-    'Jak długo? Dotknij +, żeby dołożyć kolejny dzień': 'Combien de temps ? Touche + pour ajouter un jour', 'Dołóż dzień': 'Ajouter un jour', 'Odejmij dzień': 'Retirer un jour',
+    'Jak długo? Dodawaj kolejne dni': 'Combien de temps ? Ajoute les jours un par un', '+ Dodaj dzień': '+ Ajouter un jour', '− Usuń dzień': '− Retirer un jour',
     'porcji: {n}': 'portions : {n}', 'np. 5 ml lub 500 mg': 'ex. 5 ml ou 500 mg', 'Dawka (porcja)': 'Dose (portion)',
     'Ile porcji na raz?': 'Combien de portions à la fois ?', 'Zapas (liczba porcji)': 'Stock (nombre de portions)',
     'Ile porcji dokładasz?': 'Combien de portions ajoutes-tu ?', 'Zostało porcji: {n}': 'Il reste {n} portions',

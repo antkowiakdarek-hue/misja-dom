@@ -765,7 +765,7 @@ function medForm(med) {
   const timeBox = h('div', { class: 'school-rows' });
   const permBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Na stałe') });
   const courseBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Dni kuracji') });
-  const courseWrap = h('div', {}, h('label', {}, T('Jak długo? Dotknij +, żeby dołożyć kolejny dzień')), courseBox);
+  const courseWrap = h('div', {}, h('label', {}, T('Jak długo? Dodawaj kolejne dni')), courseBox);
   const err = h('p', { class: 'sub hint warn', hidden: true });
   function draw() {
     timeBox.replaceChildren(...times.map((tm, i) => h('div', { class: 'school-row' },
@@ -778,8 +778,8 @@ function medForm(med) {
     courseBox.replaceChildren(
       ...Array.from({ length: courseDays }, (_, i) => h('span', { class: 'chip small', 'aria-pressed': 'true' },
         i === 0 ? T('Dziś') : i === 1 ? T('Jutro') : dayShortText(addDays(today0, i)))),
-      h('button', { type: 'button', class: 'chip small', 'aria-label': T('Dołóż dzień'), onclick: () => { if (courseDays < 60) courseDays++; draw(); } }, '+'),
-      courseDays > 1 && h('button', { type: 'button', class: 'chip small', 'aria-label': T('Odejmij dzień'), onclick: () => { courseDays--; draw(); } }, '−'));
+      h('button', { type: 'button', class: 'chip small', onclick: () => { if (courseDays < 60) courseDays++; draw(); } }, T('+ Dodaj dzień')),
+      ...(courseDays > 1 ? [h('button', { type: 'button', class: 'chip small', onclick: () => { courseDays--; draw(); } }, T('− Usuń dzień'))] : []));
   }
   draw();
   const form = h('form', {
@@ -1079,7 +1079,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-i';
+const APP_VERSION = '2026-11-30-j';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
