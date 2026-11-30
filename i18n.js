@@ -227,6 +227,8 @@ const I18N = (() => {
     'Kod dla: {name}': 'Code pour : {name}',
     'Na telefonie osoby, która bierze leki: otwórz aplikację z ikony, dotknij „Mam kod zaproszenia”, wpisz ten kod i wybierz swoje imię.': 'Sur le téléphone de la personne qui prend les médicaments : ouvre l’appli depuis l’icône, touche « J’ai un code d’invitation », saisis ce code et choisis ton prénom.',
     'Kod znajdziesz też później w Ustawieniach. Nie wysyłaj go nikomu poza tą osobą.': 'Tu retrouveras aussi le code plus tard dans les Réglages. Ne l’envoie à personne d’autre.',
+    'Na stałe': 'En continu', 'Na stałe?': 'En continu ?', 'Tak': 'Oui', 'Nie': 'Non', 'Dni kuracji': 'Jours du traitement',
+    'Jak długo? Dotknij +, żeby dołożyć kolejny dzień': 'Combien de temps ? Touche + pour ajouter un jour', 'Dołóż dzień': 'Ajouter un jour', 'Odejmij dzień': 'Retirer un jour',
     // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',

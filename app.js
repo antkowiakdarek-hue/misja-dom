@@ -748,8 +748,12 @@ function medForm(med) {
   if (!patients.length) return notice(T('Brak podopiecznego'), T('Najpierw dodaj osobę, która bierze leki (Ustawienia → Osoby).'));
   const existing = med ? medTasks(med) : [];
   const first = existing[0];
-  let repeat = first && first.repeat === 'days' ? 'days' : 'daily';
+  const repeat = first && first.repeat === 'days' ? 'days' : 'daily';   // starsze leki "w wybrane dni" zachowują swoje dni
   const days = new Set(first && first.days.length ? first.days : ALL_DAYS);
+  // "Na stałe": tak = lek bez końca; nie = kuracja: dziś i kolejne dni dokładane plusem
+  let permanent = !(first && first.endDate);
+  const today0 = startOfDay(new Date());
+  let courseDays = first && first.endDate ? Math.max(1, Math.round((new Date(first.endDate + 'T00:00') - today0) / 864e5) + 1) : 1;
   const times = existing.length ? [...new Set(existing.map((t) => t.time))].sort() : ['08:00'];
   const name = h('input', { type: 'text', id: 'md-name', value: med ? med.name : '', maxlength: 40, required: true, placeholder: T('np. Metformina') });
   const dose = h('input', { type: 'text', id: 'md-dose', value: med ? med.dose : '', maxlength: 30, placeholder: T('np. 500 mg') });
@@ -758,23 +762,24 @@ function medForm(med) {
   const perDose = h('input', { type: 'number', id: 'md-per', min: 0.25, max: 20, step: 0.25, inputmode: 'decimal', value: med ? med.perDose : 1 });
   const stock = h('input', { type: 'number', id: 'md-stock', min: 0, max: 9999, step: 1, inputmode: 'decimal', value: med && med.stock != null ? med.stock : '', placeholder: T('puste = nie liczymy') });
   const low = h('input', { type: 'number', id: 'md-low', min: 1, max: 60, step: 1, inputmode: 'numeric', value: med ? med.lowDays : 5 });
-  const end = h('input', { type: 'date', id: 'md-end', value: first ? first.endDate : '' });
   const timeBox = h('div', { class: 'school-rows' });
-  const dayBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Dni tygodnia') });
-  const dayWrap = h('div', {}, h('label', {}, T('W które dni?')), dayBox);
-  const repeatSel = h('select', { id: 'md-repeat', onchange: (e) => { repeat = e.target.value; draw(); } },
-    h('option', { value: 'daily', selected: repeat === 'daily' }, T('Codziennie')),
-    h('option', { value: 'days', selected: repeat === 'days' }, T('Wybrane dni tygodnia')));
+  const permBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Na stałe') });
+  const courseBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Dni kuracji') });
+  const courseWrap = h('div', {}, h('label', {}, T('Jak długo? Dotknij +, żeby dołożyć kolejny dzień')), courseBox);
   const err = h('p', { class: 'sub hint warn', hidden: true });
   function draw() {
     timeBox.replaceChildren(...times.map((tm, i) => h('div', { class: 'school-row' },
       h('input', { type: 'time', value: tm, required: true, 'aria-label': T('Godzina {n}', { n: i + 1 }), oninput: (e) => { times[i] = e.target.value; } }),
       times.length > 1 && h('button', { type: 'button', class: 'btn ghost small', 'aria-label': T('Usuń godzinę'), onclick: () => { times.splice(i, 1); draw(); } }, '✕'))));
-    dayBox.replaceChildren(...ALL_DAYS.map((d) => h('button', {
-      type: 'button', class: 'chip small', 'aria-pressed': String(days.has(d)),
-      onclick: () => { if (days.has(d)) days.delete(d); else days.add(d); draw(); },
-    }, DAY_SHORT[d])));
-    dayWrap.hidden = repeat !== 'days';
+    permBox.replaceChildren(...[[true, T('Tak')], [false, T('Nie')]].map(([v, l]) => h('button', {
+      type: 'button', class: 'chip', 'aria-pressed': String(permanent === v), onclick: () => { permanent = v; draw(); },
+    }, l)));
+    courseWrap.hidden = permanent;
+    courseBox.replaceChildren(
+      ...Array.from({ length: courseDays }, (_, i) => h('span', { class: 'chip small', 'aria-pressed': 'true' },
+        i === 0 ? T('Dziś') : i === 1 ? T('Jutro') : dayShortText(addDays(today0, i)))),
+      h('button', { type: 'button', class: 'chip small', 'aria-label': T('Dołóż dzień'), onclick: () => { if (courseDays < 60) courseDays++; draw(); } }, '+'),
+      courseDays > 1 && h('button', { type: 'button', class: 'chip small', 'aria-label': T('Odejmij dzień'), onclick: () => { courseDays--; draw(); } }, '−'));
   }
   draw();
   const form = h('form', {
@@ -784,7 +789,7 @@ function medForm(med) {
       const tms = [...new Set(times.filter(Boolean))].sort();
       if (!nm) return;
       if (!tms.length) { err.textContent = T('Dodaj przynajmniej jedną godzinę.'); err.hidden = false; return; }
-      if (repeat === 'days' && days.size === 0) { err.textContent = T('Zaznacz przynajmniej jeden dzień tygodnia.'); err.hidden = false; return; }
+      const endDate = permanent ? '' : dayKey(addDays(today0, courseDays - 1));
       const id = med ? med.id : uid();
       const m = med || { id };
       Object.assign(m, {
@@ -800,7 +805,7 @@ function medForm(med) {
         let t = existing.find((x) => x.time === tm && !keep.has(x.id));
         const data = {
           title, weight: 1, repeat, time: tm, days: repeat === 'days' ? [...days].sort() : [], date: '', assignee: who_.value,
-          skips: [], endDate: end.value || '', medId: id, status: 'active', proposedBy: '', createdBy: t ? t.createdBy : meId(),
+          skips: [], endDate, medId: id, status: 'active', proposedBy: '', createdBy: t ? t.createdBy : meId(),
         };
         if (t) Object.assign(t, data); else { t = { id: uid(), ...data, created: Date.now() }; state.tasks.push(t); }
         keep.add(t.id);
@@ -813,10 +818,9 @@ function medForm(med) {
     h('label', { for: 'md-dose' }, T('Dawka')), dose,
     h('label', { for: 'md-note' }, T('Uwaga')), note,
     h('label', { for: 'md-who' }, T('Dla kogo?')), who_,
+    h('label', {}, T('Na stałe?')), permBox, courseWrap,
     h('label', {}, T('O jakich godzinach?')), timeBox,
     h('button', { type: 'button', class: 'btn ghost small', onclick: () => { times.push('12:00'); draw(); } }, T('+ Dodaj godzinę')),
-    h('label', { for: 'md-repeat' }, T('Jak często?')), repeatSel, dayWrap,
-    h('label', { for: 'md-end' }, T('Ostatni dzień kuracji (puste = bez końca)')), end,
     h('label', { for: 'md-per' }, T('Ile tabletek na raz?')), perDose,
     h('label', { for: 'md-stock' }, T('Zapas (tabletek)')), stock,
     h('label', { for: 'md-low' }, T('Ostrzegaj, gdy starczy na tyle dni lub mniej')), low,
@@ -1075,7 +1079,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-g';
+const APP_VERSION = '2026-11-30-h';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
