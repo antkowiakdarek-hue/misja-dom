@@ -98,7 +98,7 @@ const Cloud = (() => {
   }
   async function ensureClient() {
     if (sb) return sb;
-    if (!configured) throw new Error('Synchronizacja nie jest skonfigurowana');
+    if (!configured) throw new Error(T('Synchronizacja nie jest skonfigurowana'));
     if (!window.supabase) await loadScript(SDK);
     const client = window.supabase.createClient(CFG.url, CFG.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
     const { data } = await client.auth.getSession();
@@ -228,7 +228,7 @@ const Cloud = (() => {
       setStatus('online');
     } catch (e) {
       const msg = (e && e.message) || String(e);
-      if (msg === 'no-access') { api.lastError = 'Utracono dostęp do domu. Dołącz ponownie kodem.'; setStatus('noaccess'); }
+      if (msg === 'no-access') { api.lastError = T('Utracono dostęp do domu. Dołącz ponownie kodem.'); setStatus('noaccess'); }
       else if (!navigator.onLine || /fetch|network|sdk/i.test(msg)) setStatus('offline');
       else { api.lastError = msg; setStatus('error'); }
     }

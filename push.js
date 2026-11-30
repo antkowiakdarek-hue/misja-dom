@@ -36,7 +36,7 @@ const Push = (() => {
     /* Wywołuj bezpośrednio z kliknięcia: iOS wymaga gestu użytkownika przy prośbie o zgodę. */
     async enable() {
       const perm = await Notification.requestPermission();
-      if (perm !== 'granted') throw new Error('Zgoda na powiadomienia nie została udzielona.');
+      if (perm !== 'granted') throw new Error(T('Zgoda na powiadomienia nie została udzielona.'));
       let sub = await currentSub();
       if (!sub) sub = await (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) });
       await saveRemote(sub);
@@ -61,7 +61,7 @@ const Push = (() => {
     },
     async test() {
       const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification('Misja: Dom', { body: 'Tak będą wyglądać powiadomienia.', icon: 'icon-192.png', tag: 'test' });
+      await reg.showNotification(T('Misja: Dom'), { body: T('Tak będą wyglądać powiadomienia.'), icon: 'icon-192.png', tag: 'test' });
     },
   };
 })();

@@ -125,6 +125,7 @@ nav button[aria-current="page"] { color: var(--primary); font-weight: 700; }
 /* Podział */
 .seg { display: inline-flex; background: var(--soft); border-radius: 12px; padding: 3px; margin-bottom: 16px; }
 .seg button { border: 0; background: none; padding: 7px 16px; border-radius: 10px; }
+.seg.lang { margin-bottom: 12px; }
 .seg button[aria-pressed="true"] { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .bar-row { margin-bottom: 14px; }
 .bar-head { display: flex; justify-content: space-between; margin-bottom: 4px; }

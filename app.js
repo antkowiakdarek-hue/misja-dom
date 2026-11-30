@@ -1,12 +1,15 @@
 'use strict';
-/* Misja: Dom: plan dnia domu. Rodzic układa zadania z godzinami, dziecko widzi swoje i je odhacza. */
+/* Misja: Dom: plan dnia domu. Rodzic układa zadania z godzinami, dziecko widzi swoje i je odhacza.
+   Teksty: T('polski tekst', {zmienne}) zwraca tekst w wybranym języku (słownik w i18n.js, po polsku to ten sam tekst). */
 
 const KEY = 'po-rowno-v1';
+const FR = I18N.lang === 'fr';
+const LOCALE = I18N.locale;
 const COLORS = ['#e4572e', '#17a2a0', '#e0a800', '#6aa335', '#8d5cf6', '#e0568f'];
-const WEIGHTS = { 1: 'Lekkie', 2: 'Średnie', 3: 'Ciężkie' };
-const REPEATS = { daily: 'Codziennie', days: 'Wybrane dni tygodnia', weekly: 'Raz w tygodniu (dowolny dzień)', none: 'Jednorazowo' };
-const ROLES = { parent: 'Rodzic', child: 'Dziecko' };
-const DAY_SHORT = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
+const WEIGHTS = { 1: T('Lekkie'), 2: T('Średnie'), 3: T('Ciężkie') };
+const REPEATS = { daily: T('Codziennie'), days: T('Wybrane dni tygodnia'), weekly: T('Raz w tygodniu (dowolny dzień)'), none: T('Jednorazowo') };
+const ROLES = { parent: T('Rodzic'), child: T('Dziecko') };
+const DAY_SHORT = FR ? ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'] : ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const SAMPLE_TASKS = [
   // tytuł, ciężar, powtarzanie, godzina, dni
@@ -83,22 +86,27 @@ const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const startOfWeek = (d) => { const s = startOfDay(d); s.setDate(s.getDate() - weekdayIdx(s)); return s; };
 const startOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const MONTHS_SHORT = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
-const MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
-const MONTHS_FULL = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
+const MONTHS_SHORT = FR
+  ? ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+  : ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+const MONTHS_GEN = FR
+  ? ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+  : ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
 const sameDay = (a, b) => dayKey(a) === dayKey(b);
 const toMin = (hhmm) => { const [a, b] = hhmm.split(':').map(Number); return a * 60 + b; };
 const member = (id) => state.members.find((m) => m.id === id);
 const fmtTime = (ts) => {
   const d = new Date(ts), now = new Date();
-  const hm = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
-  if (startOfDay(d).getTime() === startOfDay(now).getTime()) return 'dziś ' + hm;
-  return d.toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + hm;
+  const hm = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  if (startOfDay(d).getTime() === startOfDay(now).getTime()) return T('dziś') + ' ' + hm;
+  return d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + hm;
 };
 function who(m) {
   return h('span', { class: 'who' }, h('i', { class: 'dot', style: `--c:${m.color}` }), m.name);
 }
 function dots(w) { return h('span', { class: 'dots', 'aria-label': WEIGHTS[w] }, '●'.repeat(w) + '○'.repeat(3 - w)); }
+/* "pon. 30 lis" / "lun. 30 nov." */
+const dayShortText = (d) => `${DAY_SHORT[weekdayIdx(d)]} ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
 
 /* ---------- zatwierdzanie zadań ---------- */
 /* Zadanie 'pending' czeka na potwierdzenie. Potwierdza ZAWSZE osoba, która dostaje zadanie (rodzic lub dziecko),
@@ -130,11 +138,11 @@ function isOwnSelf(t) {
 /* Kto potwierdzi zadanie, które autor (ja) kieruje do tej osoby. */
 function approverText(assigneeId) {
   const m = directRecipient(assigneeId, meId());
-  return m ? m.name : 'rodzic';
+  return m ? m.name : T('rodzic');
 }
 function approverOf(t) {
   const m = directRecipient(t.assignee, t.proposedBy);
-  return m ? m.name : 'rodzic';
+  return m ? m.name : T('rodzic');
 }
 /* Kto może dodawać zadania: rodzic zawsze, dziecko (jako propozycje) tylko w podłączonym domu z wybranym profilem. */
 function canAdd() { return isParent() || (Cloud.connected && Boolean(meId())); }
@@ -182,8 +190,9 @@ function schoolConflictText(memberId, repeat, daysSet, dateStr, time) {
   }
   if (!hits.length) return '';
   const s = hits[0].s;
-  const dni = hits.length > 1 || hits[0].wd !== undefined ? ` (w dniach: ${hits.map((x) => DAY_SHORT[x.wd]).join(' ')})` : '';
-  return `${m.name} jest wtedy w szkole${dni}: lekcje ${s.start}–${s.end}, w domu ok. ${s.home}. Zmień godzinę albo wyślij mimo to.`;
+  const dni = hits.length > 1 || hits[0].wd !== undefined ? T(' (w dniach: {days})', { days: hits.map((x) => DAY_SHORT[x.wd]).join(' ') }) : '';
+  return T('{name} jest wtedy w szkole{days}: lekcje {start}–{end}, w domu ok. {home}. Zmień godzinę albo wyślij mimo to.',
+    { name: m.name, days: dni, start: s.start, end: s.end, home: s.home });
 }
 function canEditSchool(memberId) {
   return Cloud.connected ? (!isParent() && meId() === memberId) : true;   // w podłączonym domu plan wpisuje dziecko, rodzic ma wgląd
@@ -197,12 +206,12 @@ function schoolKids() {
 }
 function schoolSummary(memberId) {
   const p = schoolPlan(memberId);
-  if (!p) return 'nie wpisano planu';
+  if (!p) return T('nie wpisano planu');
   const on = (p.days || []).map((d, i) => ({ d, i })).filter((x) => x.d.on);
-  if (!on.length) return 'bez lekcji';
+  if (!on.length) return T('bez lekcji');
   const same = on.every((x) => x.d.start === on[0].d.start && x.d.end === on[0].d.end);
   const days = on.map((x) => DAY_SHORT[x.i]).join(' ');
-  return `${days}${same ? ` ${on[0].d.start}–${on[0].d.end}` : ' (różne godziny)'} · droga ${p.travel || 0} min`;
+  return `${days}${same ? ` ${on[0].d.start}–${on[0].d.end}` : T(' (różne godziny)')} · ${T('droga {n} min', { n: p.travel || 0 })}`;
 }
 /* Pasek z planem nad listą zadań w "Dziś" (dla oglądanego dnia). */
 function schoolBanner(viewDay) {
@@ -210,13 +219,14 @@ function schoolBanner(viewDay) {
   for (const m of schoolKids()) {
     if (!schoolPlan(m.id)) continue;
     const s = schoolOn(m.id, viewDay);
-    lines.push(h('div', { class: 'school-line' }, '🎒 ', h('strong', {}, m.name), s ? `: szkoła ${s.start}–${s.end}, w domu ok. ${s.home}` : ': bez lekcji'));
+    lines.push(h('div', { class: 'school-line' }, '🎒 ', h('strong', {}, m.name),
+      s ? T(': szkoła {start}–{end}, w domu ok. {home}', { start: s.start, end: s.end, home: s.home }) : T(': bez lekcji')));
   }
   if (lines.length) return h('div', { class: 'school-bar' }, lines);
   const me = meId();
   if (!isParent() && Cloud.connected && me && !schoolPlan(me)) {
-    return h('div', { class: 'school-bar' }, h('span', {}, '🎒 Dodaj swój plan lekcji, żeby aplikacja ostrzegała, gdy zadanie wypada w szkole. '),
-      h('button', { class: 'btn ghost small', onclick: () => { tab = 'home'; render(); } }, 'Dodaj'));
+    return h('div', { class: 'school-bar' }, h('span', {}, '🎒 ' + T('Dodaj swój plan lekcji, żeby aplikacja ostrzegała, gdy zadanie wypada w szkole.') + ' '),
+      h('button', { class: 'btn ghost small', onclick: () => { tab = 'home'; render(); } }, T('Dodaj')));
   }
   return null;
 }
@@ -234,12 +244,12 @@ function schoolView(memberId) {
   if (!m || !p) return;
   const rows = ALL_DAYS.map((i) => {
     const s = schoolDay(memberId, i);
-    return h('li', {}, h('strong', {}, DAY_SHORT[i]), s ? ` ${s.start}–${s.end}, w domu ok. ${s.home}` : ' bez lekcji');
+    return h('li', {}, h('strong', {}, DAY_SHORT[i]), s ? T(' {start}–{end}, w domu ok. {home}', { start: s.start, end: s.end, home: s.home }) : T(' bez lekcji'));
   });
   const free = (p.free || []).map((f) => `${f.from.slice(8, 10)}.${f.from.slice(5, 7)}–${f.to.slice(8, 10)}.${f.to.slice(5, 7)}`).join(', ');
-  openDialog(`Plan lekcji: ${m.name}`, h('ul', { class: 'log' }, rows),
-    h('p', { class: 'sub' }, `Droga do domu: ${p.travel || 0} min.`, free ? ` Dni wolne: ${free}.` : ''),
-    h('div', { class: 'actions' }, cancelBtn('Zamknij')));
+  openDialog(T('Plan lekcji: {name}', { name: m.name }), h('ul', { class: 'log' }, rows),
+    h('p', { class: 'sub' }, T('Droga do domu: {n} min.', { n: p.travel || 0 }), free ? ' ' + T('Dni wolne: {list}.', { list: free }) : ''),
+    h('div', { class: 'actions' }, cancelBtn(T('Zamknij'))));
 }
 function schoolEditor(memberId) {
   const m = member(memberId);
@@ -251,15 +261,15 @@ function schoolEditor(memberId) {
   const travel = h('input', { type: 'number', id: 'sc-travel', min: 0, max: 180, inputmode: 'numeric', value: draft.travel });
   const rows = h('div', { class: 'school-rows' });
   const freeBox = h('div', { class: 'chips' });
-  const fFrom = h('input', { type: 'date', id: 'sc-from', 'aria-label': 'Wolne od' });
-  const fTo = h('input', { type: 'date', id: 'sc-to', 'aria-label': 'Wolne do' });
+  const fFrom = h('input', { type: 'date', id: 'sc-from', 'aria-label': T('Wolne od') });
+  const fTo = h('input', { type: 'date', id: 'sc-to', 'aria-label': T('Wolne do') });
   const err = h('p', { class: 'sub hint warn', hidden: true });
   function draw() {
     rows.replaceChildren(...ALL_DAYS.map((i) => {
       const d = draft.days[i];
-      const on = h('input', { type: 'checkbox', checked: d.on, 'aria-label': `Lekcje w dniu ${DAY_SHORT[i]}`, onchange: (e) => { d.on = e.target.checked; draw(); } });
-      const st = h('input', { type: 'time', value: d.start, disabled: !d.on, 'aria-label': `Początek ${DAY_SHORT[i]}`, oninput: (e) => { d.start = e.target.value; } });
-      const en = h('input', { type: 'time', value: d.end, disabled: !d.on, 'aria-label': `Koniec ${DAY_SHORT[i]}`, oninput: (e) => { d.end = e.target.value; } });
+      const on = h('input', { type: 'checkbox', checked: d.on, 'aria-label': T('Lekcje w dniu {day}', { day: DAY_SHORT[i] }), onchange: (e) => { d.on = e.target.checked; draw(); } });
+      const st = h('input', { type: 'time', value: d.start, disabled: !d.on, 'aria-label': T('Początek {day}', { day: DAY_SHORT[i] }), oninput: (e) => { d.start = e.target.value; } });
+      const en = h('input', { type: 'time', value: d.end, disabled: !d.on, 'aria-label': T('Koniec {day}', { day: DAY_SHORT[i] }), oninput: (e) => { d.end = e.target.value; } });
       return h('div', { class: 'school-row' }, h('label', { class: 'school-day' }, on, ' ', DAY_SHORT[i]), st, h('span', {}, '–'), en);
     }));
     freeBox.replaceChildren(...draft.free.map((f, idx) => h('button', { type: 'button', class: 'chip small', onclick: () => { draft.free.splice(idx, 1); draw(); } },
@@ -272,7 +282,7 @@ function schoolEditor(memberId) {
       for (let i = 0; i < 7; i++) {
         const d = draft.days[i];
         if (d.on && (!d.start || !d.end || d.start >= d.end)) {
-          err.textContent = `${DAY_SHORT[i]}: godzina końca musi być późniejsza niż początku.`; err.hidden = false; return;
+          err.textContent = T('{day}: godzina końca musi być późniejsza niż początku.', { day: DAY_SHORT[i] }); err.hidden = false; return;
         }
       }
       draft.travel = Math.max(0, Math.min(180, parseInt(travel.value, 10) || 0));
@@ -281,31 +291,31 @@ function schoolEditor(memberId) {
       save(); closeDialog(); render();
     },
   },
-    h('p', { class: 'sub' }, 'Zaznacz dni z lekcjami i wpisz, od której do której jesteś w szkole.'),
+    h('p', { class: 'sub' }, T('Zaznacz dni z lekcjami i wpisz, od której do której jesteś w szkole.')),
     rows,
-    h('button', { type: 'button', class: 'btn ghost small', onclick: () => { for (let i = 1; i < 5; i++) draft.days[i] = { ...draft.days[0] }; draw(); } }, 'Kopiuj poniedziałek na Wt–Pt'),
-    h('label', { for: 'sc-travel' }, 'Ile minut zajmuje droga do domu?'), travel,
-    h('label', {}, 'Dni wolne od szkoły (ferie, święta)'), freeBox,
+    h('button', { type: 'button', class: 'btn ghost small', onclick: () => { for (let i = 1; i < 5; i++) draft.days[i] = { ...draft.days[0] }; draw(); } }, T('Kopiuj poniedziałek na Wt–Pt')),
+    h('label', { for: 'sc-travel' }, T('Ile minut zajmuje droga do domu?')), travel,
+    h('label', {}, T('Dni wolne od szkoły (ferie, święta)')), freeBox,
     h('div', { class: 'row wrap school-free' }, fFrom, fTo,
       h('button', { type: 'button', class: 'btn ghost small', onclick: () => {
-        if (!fFrom.value || !fTo.value || fFrom.value > fTo.value) { err.textContent = 'Wybierz poprawny zakres dat (od ≤ do).'; err.hidden = false; return; }
+        if (!fFrom.value || !fTo.value || fFrom.value > fTo.value) { err.textContent = T('Wybierz poprawny zakres dat (od ≤ do).'); err.hidden = false; return; }
         err.hidden = true; draft.free.push({ from: fFrom.value, to: fTo.value }); fFrom.value = ''; fTo.value = ''; draw();
-      } }, 'Dodaj')),
+      } }, T('Dodaj'))),
     err,
-    h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, 'Zapisz')));
-  openDialog(`Plan lekcji: ${m.name}`, form);
+    h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz'))));
+  openDialog(T('Plan lekcji: {name}', { name: m.name }), form);
 }
 function schoolSection() {
   const kids = state.members.filter((mm) => mm.role === 'child' && (isParent() || mm.id === meId()));
   if (!kids.length) return null;
-  const out = [h('h2', {}, 'Plan lekcji'),
-    h('p', { class: 'sub' }, isParent() && Cloud.connected ? 'Plan wpisuje dziecko, Ty masz wgląd.' : 'Godziny w szkole i droga do domu. Aplikacja ostrzeże, gdy zadanie wypada w czasie lekcji.')];
+  const out = [h('h2', {}, T('Plan lekcji')),
+    h('p', { class: 'sub' }, isParent() && Cloud.connected ? T('Plan wpisuje dziecko, Ty masz wgląd.') : T('Godziny w szkole i droga do domu. Aplikacja ostrzeże, gdy zadanie wypada w czasie lekcji.'))];
   for (const m of kids) {
     const p = schoolPlan(m.id);
     out.push(h('div', { class: 'card' },
       h('div', { class: 'body' }, h('div', { class: 'title' }, who(m)), h('div', { class: 'meta' }, schoolSummary(m.id))),
-      p && h('button', { class: 'btn ghost small', onclick: () => schoolView(m.id) }, 'Pokaż'),
-      canEditSchool(m.id) && h('button', { class: 'btn ghost small', onclick: () => schoolEditor(m.id) }, p ? 'Edytuj' : 'Dodaj')));
+      p && h('button', { class: 'btn ghost small', onclick: () => schoolView(m.id) }, T('Pokaż')),
+      canEditSchool(m.id) && h('button', { class: 'btn ghost small', onclick: () => schoolEditor(m.id) }, p ? T('Edytuj') : T('Dodaj'))));
   }
   return out;
 }
@@ -334,10 +344,10 @@ function canTransfer(t, day) {
 }
 function dayWordFor(day) {
   const diff = Math.round((startOfDay(day) - startOfDay(new Date())) / 864e5);
-  return diff === 0 ? 'dzisiaj' : diff === 1 ? 'jutro' : `${DAY_SHORT[weekdayIdx(day)]} ${day.getDate()} ${MONTHS_SHORT[day.getMonth()]}`;
+  return diff === 0 ? T('dzisiaj') : diff === 1 ? T('jutro') : dayShortText(day);
 }
 function sendTransfer(t, dk, recipientId) {
-  if (new Date() >= transferCutoff(dk, t.time)) return notice('Za późno', `Do terminu zostało mniej niż ${TRANSFER_MIN} minut, więc zadanie zostaje u Ciebie.`);
+  if (new Date() >= transferCutoff(dk, t.time)) return notice(T('Za późno'), T('Do terminu zostało mniej niż {n} minut, więc zadanie zostaje u Ciebie.', { n: TRANSFER_MIN }));
   state.tasks.push({
     id: uid(), title: t.title, weight: t.weight, repeat: 'none', time: t.time, days: [], date: dk, assignee: recipientId, skips: [],
     created: Date.now(), status: 'pending', proposedBy: meId(), transferOf: t.id, transferDay: dk,
@@ -347,26 +357,27 @@ function sendTransfer(t, dk, recipientId) {
 function transferDialog(t, day) {
   const dk = dayKey(day);
   const others = state.members.filter((m) => m.id !== meId());
-  if (!others.length) return notice('Brak adresata', 'W domu nie ma nikogo innego, komu można przekazać zadanie.');
+  if (!others.length) return notice(T('Brak adresata'), T('W domu nie ma nikogo innego, komu można przekazać zadanie.'));
   const cutoff = transferCutoff(dk, t.time);
   const chips = others.map((m) => h('button', { type: 'button', class: 'chip', onclick: () => {
     // ostrzeżenie, gdy adresat (dziecko) jest o tej porze w szkole
     const s = m.role === 'child' ? schoolOn(m.id, day) : null;
     if (inSchool(s, t.time)) {
-      openDialog('Uwaga: szkoła',
-        h('p', {}, `${m.name} jest wtedy w szkole: lekcje ${s.start}–${s.end}, w domu ok. ${s.home}. Prośba i tak może zostać wysłana, ale ${m.name} może nie zdążyć odpowiedzieć.`),
+      openDialog(T('Uwaga: szkoła'),
+        h('p', {}, T('{name} jest wtedy w szkole: lekcje {start}–{end}, w domu ok. {home}. Prośba i tak może zostać wysłana, ale {name} może nie zdążyć odpowiedzieć.',
+          { name: m.name, start: s.start, end: s.end, home: s.home })),
         h('div', { class: 'actions stack' },
-          h('button', { type: 'button', class: 'btn', onclick: () => { closeDialog(); sendTransfer(t, dk, m.id); } }, 'Wyślij mimo to'),
-          h('button', { type: 'button', class: 'btn ghost', onclick: () => transferDialog(t, day) }, 'Wybierz kogoś innego'),
+          h('button', { type: 'button', class: 'btn', onclick: () => { closeDialog(); sendTransfer(t, dk, m.id); } }, T('Wyślij mimo to')),
+          h('button', { type: 'button', class: 'btn ghost', onclick: () => transferDialog(t, day) }, T('Wybierz kogoś innego')),
           cancelBtn()));
       return;
     }
     closeDialog(); sendTransfer(t, dk, m.id);
   } }, who(m), ' · ', ROLES[m.role]));
-  openDialog('Przekaż zadanie',
-    h('p', {}, `„${t.title}” (${t.time}, ${dayWordFor(day)}). Wybierz, kto ma je przejąć.`),
+  openDialog(T('Przekaż zadanie'),
+    h('p', {}, T('„{title}” ({time}, {day}). Wybierz, kto ma je przejąć.', { title: t.title, time: t.time, day: dayWordFor(day) })),
     h('div', { class: 'chips' }, chips),
-    h('p', { class: 'sub hint' }, `Zadanie zostaje u Ciebie, dopóki ktoś go nie przejmie. Adresat może odpowiedzieć do ${hhmmOf(cutoff)}; bez odpowiedzi albo po odrzuceniu zadanie zostaje u Ciebie. Przekazanie dotyczy tylko tego dnia.`),
+    h('p', { class: 'sub hint' }, T('Zadanie zostaje u Ciebie, dopóki ktoś go nie przejmie. Adresat może odpowiedzieć do {time}; bez odpowiedzi albo po odrzuceniu zadanie zostaje u Ciebie. Przekazanie dotyczy tylko tego dnia.', { time: hhmmOf(cutoff) })),
     h('div', { class: 'actions' }, cancelBtn()));
 }
 
@@ -385,15 +396,15 @@ function lastDone(task) {
 }
 const isTimed = (t) => Boolean(t.time) && (t.repeat === 'daily' || t.repeat === 'days' || (t.repeat === 'none' && t.date));
 function scheduleText(t) {
-  if (t.repeat === 'daily') return 'Codziennie';
-  if (t.repeat === 'weekly') return 'Raz w tygodniu';
+  if (t.repeat === 'daily') return T('Codziennie');
+  if (t.repeat === 'weekly') return T('Raz w tygodniu');
   if (t.repeat === 'days') {
     const d = [...t.days].sort();
-    if (d.length === 7) return 'Codziennie';
-    if (d.join() === '0,1,2,3,4') return 'Pn–Pt';
+    if (d.length === 7) return T('Codziennie');
+    if (d.join() === '0,1,2,3,4') return T('Pn–Pt');
     return d.map((i) => DAY_SHORT[i]).join(' ');
   }
-  return t.date ? 'Jednorazowo, ' + new Date(t.date + 'T00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : 'Jednorazowo';
+  return t.date ? T('Jednorazowo') + ', ' + new Date(t.date + 'T00:00').toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) : T('Jednorazowo');
 }
 /* Zadania, które dotyczą dzisiaj, z ich stanem. */
 function todayItems(now) {
@@ -527,12 +538,12 @@ function openDialog(title, ...body) {
   if (!dlg.open) dlg.showModal();
 }
 const closeDialog = () => { if (dlg.open) dlg.close(); };
-const cancelBtn = (label = 'Anuluj') => h('button', { type: 'button', class: 'btn ghost', onclick: closeDialog }, label);
+const cancelBtn = (label = T('Anuluj')) => h('button', { type: 'button', class: 'btn ghost', onclick: closeDialog }, label);
 function notice(title, text) {
   openDialog(title, h('p', {}, text), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeDialog }, 'OK')));
 }
-function confirmDelete(question, onYes, yesLabel = 'Tak, usuń') {
-  openDialog('Na pewno?', h('p', {}, question),
+function confirmDelete(question, onYes, yesLabel = T('Tak, usuń')) {
+  openDialog(T('Na pewno?'), h('p', {}, question),
     h('div', { class: 'actions' }, cancelBtn(),
       h('button', { type: 'button', class: 'btn', onclick: () => { closeDialog(); onYes(); } }, yesLabel)));
 }
@@ -551,7 +562,7 @@ function onDone(task) {
   if (!isParent()) {
     const me = meId();
     if (me) return complete(task, me);
-    return notice('Kim jesteś?', 'Wybierz swój profil w zakładce Dom, żeby odhaczać zadania.');
+    return notice(T('Kim jesteś?'), T('Wybierz swój profil w zakładce Dom, żeby odhaczać zadania.'));
   }
   if (task.assignee && member(task.assignee)) return complete(task, task.assignee);
   askWho(task);
@@ -560,7 +571,7 @@ function askWho(task) {
   if (state.members.length === 1) return complete(task, state.members[0].id);
   const chips = state.members.map((m) =>
     h('button', { type: 'button', class: 'chip', onclick: () => { closeDialog(); complete(task, m.id); } }, who(m)));
-  openDialog('Kto to zrobił?', h('p', { class: 'sub' }, task.title), h('div', { class: 'chips' }, chips),
+  openDialog(T('Kto to zrobił?'), h('p', { class: 'sub' }, task.title), h('div', { class: 'chips' }, chips),
     h('div', { class: 'actions' }, cancelBtn()));
 }
 
@@ -572,23 +583,23 @@ function taskForm(task, preset) {
   const days = new Set(t.days.length ? t.days : ALL_DAYS);
   const skips = new Set(t.skips || []);
 
-  const title = h('input', { type: 'text', id: 'f-title', value: t.title, maxlength: 60, required: true, placeholder: 'np. Opróżnić zmywarkę' });
+  const title = h('input', { type: 'text', id: 'f-title', value: t.title, maxlength: 60, required: true, placeholder: T('np. Opróżnić zmywarkę') });
   const time = h('input', { type: 'time', id: 'f-time', value: t.time, oninput: () => updateHint() });
   const date = h('input', { type: 'date', id: 'f-date', value: t.date, oninput: () => drawDynamic() });
-  const dayBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'Dni tygodnia' });
-  const weightBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'Ciężar zadania' });
-  const timeWrap = h('div', {}, h('label', { for: 'f-time' }, 'O której godzinie?'), time);
-  const dayWrap = h('div', {}, h('label', {}, 'W które dni?'), dayBox);
-  const dateWrap = h('div', {}, h('label', { for: 'f-date' }, 'Data (puste = do skutku)'), date);
+  const dayBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Dni tygodnia') });
+  const weightBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Ciężar zadania') });
+  const timeWrap = h('div', {}, h('label', { for: 'f-time' }, T('O której godzinie?')), time);
+  const dayWrap = h('div', {}, h('label', {}, T('W które dni?')), dayBox);
+  const dateWrap = h('div', {}, h('label', { for: 'f-date' }, T('Data (puste = do skutku)')), date);
   const skipBox = h('div', { class: 'chips' });
-  const skipWrap = h('div', {}, h('label', {}, 'Pominięte dni (dotknij, żeby przywrócić)'), skipBox);
+  const skipWrap = h('div', {}, h('label', {}, T('Pominięte dni (dotknij, żeby przywrócić)')), skipBox);
   const repeatSel = h('select', { id: 'f-repeat', onchange: (e) => { repeat = e.target.value; if (repeat === 'days' && days.size === 0) ALL_DAYS.forEach((d) => days.add(d)); drawDynamic(); } },
     Object.entries(REPEATS).map(([v, l]) => h('option', { value: v, selected: v === t.repeat }, l)));
   const hint = h('p', { class: 'sub hint', hidden: true });
   const schoolWarn = h('p', { class: 'sub hint warn', hidden: true });   // ostrzeżenie: dziecko jest wtedy w szkole
-  const submitBtn = h('button', { type: 'submit', class: 'btn' }, 'Zapisz');
+  const submitBtn = h('button', { type: 'submit', class: 'btn' }, T('Zapisz'));
   const assignee = h('select', { id: 'f-assignee', onchange: () => updateHint() },
-    h('option', { value: '' }, 'Dla wszystkich (wspólne)'),
+    h('option', { value: '' }, T('Dla wszystkich (wspólne)')),
     state.members.map((m) => h('option', { value: m.id, selected: m.id === t.assignee }, `${m.name} (${ROLES[m.role].toLowerCase()})`)));
   // dziecko nie zmienia osoby w swoim zadaniu dla siebie (to byłaby nowa propozycja dla kogoś innego)
   if (!isNew && !isParent() && !isPending(task)) assignee.disabled = true;
@@ -597,16 +608,17 @@ function taskForm(task, preset) {
     const a = assignee.value || null;
     const pend = !isNew && isPending(task) ? true : (needsApproval(a) && (isNew || a !== task.assignee));
     let text = '';
-    if (!isNew && isPending(task)) text = 'To zadanie czeka na potwierdzenie.';
-    else if (pend) text = `To zadanie wymaga potwierdzenia: ${approverText(a)}. Do tego czasu będzie blade i bez przypomnień.`;
-    else if (!isParent() && Cloud.connected && a === meId()) text = 'To zadanie jest tylko dla Ciebie: bez potwierdzenia, przypomni Ci o sobie.';    hint.textContent = text;
+    if (!isNew && isPending(task)) text = T('To zadanie czeka na potwierdzenie.');
+    else if (pend) text = T('To zadanie wymaga potwierdzenia: {who}. Do tego czasu będzie blade i bez przypomnień.', { who: approverText(a) });
+    else if (!isParent() && Cloud.connected && a === meId()) text = T('To zadanie jest tylko dla Ciebie: bez potwierdzenia, przypomni Ci o sobie.');
+    hint.textContent = text;
     hint.hidden = !text;
     // ostrzeżenie o planie lekcji adresata (zadanie z godziną w czasie szkoły)
     const warn = assignee.value ? schoolConflictText(assignee.value, repeat, days, date.value, timeWrap.hidden ? '' : time.value) : '';
     schoolWarn.textContent = warn;
     schoolWarn.hidden = !warn;
-    const base = pend && (isNew || !isPending(task)) ? 'Wyślij do potwierdzenia' : 'Zapisz';
-    submitBtn.textContent = base + (warn ? ' mimo to' : '');
+    const base = pend && (isNew || !isPending(task)) ? T('Wyślij do potwierdzenia') : T('Zapisz');
+    submitBtn.textContent = warn ? T('{label} mimo to', { label: base }) : base;
   }
 
   function drawDynamic() {
@@ -635,7 +647,7 @@ function taskForm(task, preset) {
       e.preventDefault();
       const name = title.value.trim();
       if (!name) return;
-      if (repeat === 'days' && days.size === 0) return notice('Wybierz dni', 'Zaznacz przynajmniej jeden dzień tygodnia.');
+      if (repeat === 'days' && days.size === 0) return notice(T('Wybierz dni'), T('Zaznacz przynajmniej jeden dzień tygodnia.'));
       const data = {
         title: name, weight, repeat,
         time: timeWrap.hidden ? '' : time.value,
@@ -659,39 +671,39 @@ function taskForm(task, preset) {
       save(); closeDialog(); render();
     },
   },
-    h('label', { for: 'f-title' }, 'Co trzeba zrobić?'), title,
-    h('label', { for: 'f-assignee' }, 'Dla kogo?'), assignee, hint,
-    h('label', { for: 'f-repeat' }, 'Jak często?'), repeatSel,
+    h('label', { for: 'f-title' }, T('Co trzeba zrobić?')), title,
+    h('label', { for: 'f-assignee' }, T('Dla kogo?')), assignee, hint,
+    h('label', { for: 'f-repeat' }, T('Jak często?')), repeatSel,
     dayWrap, dateWrap, timeWrap, schoolWarn,
-    h('label', {}, 'Ile wysiłku to wymaga?'), weightBox,
+    h('label', {}, T('Ile wysiłku to wymaga?')), weightBox,
     skipWrap,
     h('div', { class: 'actions' },
       !isNew && (isParent() || isOwnSelf(task)
-        ? h('button', { type: 'button', class: 'btn danger', onclick: () => askDeleteTask(task, p.day) }, 'Usuń')
-        : h('button', { type: 'button', class: 'btn danger', onclick: () => withdrawDialog(task) }, 'Wycofaj')),
+        ? h('button', { type: 'button', class: 'btn danger', onclick: () => askDeleteTask(task, p.day) }, T('Usuń'))
+        : h('button', { type: 'button', class: 'btn danger', onclick: () => withdrawDialog(task) }, T('Wycofaj'))),
       h('span', { class: 'spacer' }),
       cancelBtn(), submitBtn));
-  openDialog(isNew ? 'Nowe zadanie' : 'Edytuj zadanie', form);
+  openDialog(isNew ? T('Nowe zadanie') : T('Edytuj zadanie'), form);
   title.focus();
 }
 
 function memberForm(m) {
   const input = h('input', { type: 'text', id: 'm-name', value: m.name, maxlength: 24, required: true });
   const roleSel = h('select', { id: 'm-role' }, Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === m.role }, l)));
-  openDialog('Domownik', h('form', {
+  openDialog(T('Domownik'), h('form', {
     onsubmit: (e) => { e.preventDefault(); const n = input.value.trim(); if (n) { m.name = n; m.role = roleSel.value; save(); closeDialog(); render(); } },
   },
-    h('label', { for: 'm-name' }, 'Imię'), input,
-    h('label', { for: 'm-role' }, 'Rola'), roleSel,
+    h('label', { for: 'm-name' }, T('Imię')), input,
+    h('label', { for: 'm-role' }, T('Rola')), roleSel,
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn danger', onclick: () => confirmDelete(
-        `Usunąć ${m.name}? Jego wcześniejsze wpisy znikną z podziału.`, () => {
+        T('Usunąć {name}? Jego wcześniejsze wpisy znikną z podziału.', { name: m.name }), () => {
           state.members = state.members.filter((x) => x.id !== m.id);
           state.tasks.forEach((t) => { if (t.assignee === m.id) t.assignee = null; });
           if (filterMember === m.id) filterMember = null;
           save(); render();
-        }) }, 'Usuń'),
-      h('span', { class: 'spacer' }), cancelBtn(), h('button', { type: 'submit', class: 'btn' }, 'Zapisz'))));
+        }) }, T('Usuń')),
+      h('span', { class: 'spacer' }), cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz')))));
   input.select();
 }
 
@@ -702,101 +714,101 @@ function nextColor() {
 
 /* ---------- wspólny dom (chmura) ---------- */
 const STATUS_TEXT = {
-  online: 'Zsynchronizowano', syncing: 'Synchronizacja…',
-  offline: 'Brak internetu. Zmiany wyślą się później.', error: 'Błąd synchronizacji', noaccess: 'Utracono dostęp do domu',
+  online: T('Zsynchronizowano'), syncing: T('Synchronizacja…'),
+  offline: T('Brak internetu. Zmiany wyślą się później.'), error: T('Błąd synchronizacji'), noaccess: T('Utracono dostęp do domu'),
 };
 function friendlyError(e) {
   const m = (e && e.message) || '';
-  if (/anonymous/i.test(m)) return 'W Supabase włącz „Allow anonymous sign-ins” (Authentication → Sign In / Providers).';
-  if (/kod|profil|dostęp|rodzic/i.test(m)) return m;
-  if (/fetch|network|sdk/i.test(m)) return 'Brak połączenia z internetem lub z Supabase.';
-  return m || 'Nieznany błąd.';
+  if (/anonymous/i.test(m)) return T('W Supabase włącz „Allow anonymous sign-ins” (Authentication → Sign In / Providers).');
+  if (/kod|profil|dostęp|rodzic/i.test(m)) return T(m);
+  if (/fetch|network|sdk/i.test(m)) return T('Brak połączenia z internetem lub z Supabase.');
+  return m ? T(m) : T('Nieznany błąd.');
 }
 async function withBusy(label, fn) {
-  openDialog(label, h('p', { class: 'sub' }, 'Chwileczkę…'));
-  try { await fn(); closeDialog(); render(); return true; } catch (e) { notice('Nie udało się', friendlyError(e)); return false; }
+  openDialog(label, h('p', { class: 'sub' }, T('Chwileczkę…')));
+  try { await fn(); closeDialog(); render(); return true; } catch (e) { notice(T('Nie udało się'), friendlyError(e)); return false; }
 }
 function copyText(text) {
-  const done = () => notice('Skopiowano', 'Kod jest w schowku.');
-  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => notice('Kod', text)); else notice('Kod', text);
+  const done = () => notice(T('Skopiowano'), T('Kod jest w schowku.'));
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => notice(T('Kod'), text)); else notice(T('Kod'), text);
 }
 function chooseMeDialog() {
   const cands = state.members.filter((m) => Cloud.role !== 'child' || m.role === 'child');
   if (!cands.length) {
-    return notice('Brak profili', Cloud.role === 'child'
-      ? 'Poproś rodzica, żeby dodał Twoje imię w zakładce Dom.' : 'Najpierw dodaj domowników.');
+    return notice(T('Brak profili'), Cloud.role === 'child'
+      ? T('Poproś rodzica, żeby dodał Twoje imię w zakładce Dom.') : T('Najpierw dodaj domowników.'));
   }
   const chips = cands.map((m) => h('button', {
     type: 'button', class: 'chip' + (m.id === Cloud.me ? ' sug' : ''),
-    onclick: () => { closeDialog(); withBusy('Zapisywanie…', () => Cloud.claim(m.id)); },
+    onclick: () => { closeDialog(); withBusy(T('Zapisywanie…'), () => Cloud.claim(m.id)); },
   }, who(m), ' · ', ROLES[m.role]));
-  openDialog('Kim jesteś na tym urządzeniu?', h('p', { class: 'sub' }, 'Dzięki temu zadania odhaczysz jako ta osoba.'),
+  openDialog(T('Kim jesteś na tym urządzeniu?'), h('p', { class: 'sub' }, T('Dzięki temu zadania odhaczysz jako ta osoba.')),
     h('div', { class: 'chips' }, chips), h('div', { class: 'actions' }, cancelBtn()));
 }
 function joinDialog() {
-  const input = h('input', { type: 'text', id: 'j-code', maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', placeholder: 'np. K7M2QX9A', required: true });
-  openDialog('Dołącz do wspólnego domu', h('form', {
+  const input = h('input', { type: 'text', id: 'j-code', maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', placeholder: T('np. K7M2QX9A'), required: true });
+  openDialog(T('Dołącz do wspólnego domu'), h('form', {
     onsubmit: (e) => {
       e.preventDefault();
       const code = input.value.trim();
       if (!code) return;
       const go = async () => {
-        const ok = await withBusy('Dołączanie…', () => Cloud.join(code));
+        const ok = await withBusy(T('Dołączanie…'), () => Cloud.join(code));
         if (ok && !Cloud.me) chooseMeDialog();
       };
       if (state.members.length > 0) {
-        confirmDelete('Dane z tego urządzenia zostaną zastąpione danymi wspólnego domu.', go, 'Tak, dołącz');
+        confirmDelete(T('Dane z tego urządzenia zostaną zastąpione danymi wspólnego domu.'), go, T('Tak, dołącz'));
       } else go();
     },
   },
-    h('label', { for: 'j-code' }, 'Kod zaproszenia (od rodzica)'), input,
-    h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, 'Dołącz'))));
+    h('label', { for: 'j-code' }, T('Kod zaproszenia (od rodzica)')), input,
+    h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Dołącz')))));
   input.focus();
 }
 function codeCard(label, code) {
   return h('div', { class: 'card' },
     h('div', { class: 'body' }, h('div', { class: 'sub' }, label), h('div', { class: 'code' }, code)),
-    h('button', { class: 'btn ghost small', onclick: () => copyText(code) }, 'Kopiuj'));
+    h('button', { class: 'btn ghost small', onclick: () => copyText(code) }, T('Kopiuj')));
 }
 function cloudSection() {
-  const title = h('h2', {}, 'Wspólny dom');
+  const title = h('h2', {}, T('Wspólny dom'));
   if (!Cloud.configured) {
-    return [title, h('p', { class: 'sub' }, 'Synchronizacja między telefonami nie jest jeszcze skonfigurowana (instrukcja w folderze po-rowno-setup).')];
+    return [title, h('p', { class: 'sub' }, T('Synchronizacja między telefonami nie jest jeszcze skonfigurowana (instrukcja w folderze po-rowno-setup).'))];
   }
   if (!Cloud.connected) {
     return [title,
-      h('p', { class: 'sub' }, 'Połącz telefony domowników, żeby wszyscy widzieli ten sam plan dnia.'),
+      h('p', { class: 'sub' }, T('Połącz telefony domowników, żeby wszyscy widzieli ten sam plan dnia.')),
       h('div', { class: 'row wrap' },
         h('button', { class: 'btn', onclick: async () => {
-          const ok = await withBusy('Tworzenie domu…', () => Cloud.create());
+          const ok = await withBusy(T('Tworzenie domu…'), () => Cloud.create());
           if (ok && !Cloud.me) chooseMeDialog();
-        } }, 'Utwórz wspólny dom'),
-        h('button', { class: 'btn ghost', onclick: joinDialog }, 'Dołącz kodem'))];
+        } }, T('Utwórz wspólny dom')),
+        h('button', { class: 'btn ghost', onclick: joinDialog }, T('Dołącz kodem')))];
   }
   const st = Cloud.status;
   const meM = member(Cloud.me);
   return [title,
     h('div', { class: 'card' },
       h('div', { class: 'body' },
-        h('div', { class: 'sub' }, 'To urządzenie (' + ROLES[Cloud.role].toLowerCase() + ')'),
-        h('div', { class: 'title' }, meM ? who(meM) : 'Nie wybrano profilu'),
+        h('div', { class: 'sub' }, T('To urządzenie ({role})', { role: ROLES[Cloud.role].toLowerCase() })),
+        h('div', { class: 'title' }, meM ? who(meM) : T('Nie wybrano profilu')),
         h('div', { class: 'meta' }, STATUS_TEXT[st] || '', st === 'error' && Cloud.lastError ? ` (${Cloud.lastError})` : '')),
-      h('button', { class: 'btn ghost small', onclick: chooseMeDialog }, meM ? 'Zmień' : 'Wybierz')),
-    isParent() && Cloud.code && codeCard('Kod dla rodziców', Cloud.code),
-    isParent() && Cloud.childCode && codeCard('Kod dla dzieci (widzą tylko swoje zadania)', Cloud.childCode),
+      h('button', { class: 'btn ghost small', onclick: chooseMeDialog }, meM ? T('Zmień') : T('Wybierz'))),
+    isParent() && Cloud.code && codeCard(T('Kod dla rodziców'), Cloud.code),
+    isParent() && Cloud.childCode && codeCard(T('Kod dla dzieci (widzą tylko swoje zadania)'), Cloud.childCode),
     h('div', { class: 'row wrap' },
-      (st === 'error' || st === 'offline') && h('button', { class: 'btn ghost', onclick: () => Cloud.retry() }, 'Spróbuj ponownie'),
-      st === 'noaccess' && h('button', { class: 'btn ghost', onclick: joinDialog }, 'Dołącz kodem'),
+      (st === 'error' || st === 'offline') && h('button', { class: 'btn ghost', onclick: () => Cloud.retry() }, T('Spróbuj ponownie')),
+      st === 'noaccess' && h('button', { class: 'btn ghost', onclick: joinDialog }, T('Dołącz kodem')),
       h('button', { class: 'btn danger', onclick: () => confirmDelete(
-        'To urządzenie przestanie się synchronizować i dostawać powiadomienia. Dane zostaną tu jako kopia lokalna.',
-        () => { Push.disable().finally(() => Cloud.leave()); }, 'Tak, odłącz') }, 'Odłącz to urządzenie'))];
+        T('To urządzenie przestanie się synchronizować i dostawać powiadomienia. Dane zostaną tu jako kopia lokalna.'),
+        () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-28-a';
+const APP_VERSION = '2026-11-30-a';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
-  openDialog('Odświeżanie…', h('p', { class: 'sub' }, 'Chwileczkę…'));
+  openDialog(T('Odświeżanie…'), h('p', { class: 'sub' }, T('Chwileczkę…')));
   try {
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
@@ -804,49 +816,61 @@ async function refreshApp() {
     }
     if ('caches' in window) {
       const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
+      await Promise.all(keys.filter((k) => k !== I18N.CACHE).map((k) => caches.delete(k)));
     }
   } catch (e) { /* i tak przeładuj */ }
   location.reload();
 }
 function infoSection() {
-  const sw = h('span', {}, 'sprawdzanie…');
+  const sw = h('span', {}, T('sprawdzanie…'));
   if ('caches' in window) {
-    caches.keys().then((k) => { sw.textContent = k.length ? k.join(', ') : 'brak'; }).catch(() => { sw.textContent = 'brak danych'; });
-  } else sw.textContent = 'brak';
-  return [h('h2', {}, 'Informacje'),
-    h('p', { class: 'sub' }, 'Wersja aplikacji: ', APP_VERSION, h('br'), 'Pamięć podręczna (service worker): ', sw),
-    'serviceWorker' in navigator && h('button', { class: 'btn ghost', onclick: refreshApp }, 'Odśwież aplikację')];
+    caches.keys().then((k) => { sw.textContent = k.length ? k.join(', ') : T('brak'); }).catch(() => { sw.textContent = T('brak danych'); });
+  } else sw.textContent = T('brak');
+  return [h('h2', {}, T('Informacje')),
+    h('p', { class: 'sub' }, T('Wersja aplikacji:'), ' ', APP_VERSION, h('br'), T('Pamięć podręczna (service worker):'), ' ', sw),
+    'serviceWorker' in navigator && h('button', { class: 'btn ghost', onclick: refreshApp }, T('Odśwież aplikację'))];
+}
+
+/* Wybór języka: zapisuje wybór i przeładowuje aplikację. */
+function langPicker() {
+  return h('div', { class: 'seg lang', role: 'group', 'aria-label': 'Język / Langue' },
+    I18N.LANGS.map(([code, label]) => h('button', {
+      type: 'button', 'aria-pressed': String(I18N.lang === code), lang: code,
+      onclick: () => { if (I18N.lang !== code) I18N.set(code); },
+    }, label)));
+}
+function langSection() {
+  return [h('h2', {}, T('Język')), langPicker()];
 }
 
 function pushSection() {
   if (!Cloud.configured || !Cloud.connected || !Push.available) return null;
   const st = Push.state();
   const note = (text) => h('p', { class: 'sub' }, text);
-  const out = [h('h2', {}, 'Powiadomienia'), note('Telefon da znać o nowym zadaniu i gdy zadanie jest spóźnione.')];
-  if (!Cloud.me) out.push(note('Najpierw wybierz swój profil powyżej, żeby powiadomienia trafiały do Ciebie.'));
+  const out = [h('h2', {}, T('Powiadomienia')), note(T('Telefon da znać o nowym zadaniu i gdy zadanie jest spóźnione.'))];
+  if (!Cloud.me) out.push(note(T('Najpierw wybierz swój profil powyżej, żeby powiadomienia trafiały do Ciebie.')));
   if (st === 'install') {
-    out.push(note('Na iPhonie powiadomienia działają tylko z aplikacji dodanej do ekranu początkowego (Safari → Udostępnij → Dodaj do ekranu początkowego, iOS 16.4 lub nowszy). Otwórz aplikację z ikony i włącz je tam.'));
+    out.push(note(T('Na iPhonie powiadomienia działają tylko z aplikacji dodanej do ekranu początkowego (Safari → Udostępnij → Dodaj do ekranu początkowego, iOS 16.4 lub nowszy). Otwórz aplikację z ikony i włącz je tam.')));
   } else if (st === 'unsupported') {
-    out.push(note('Ta przeglądarka nie obsługuje powiadomień push. Na Androidzie użyj Chrome.'));
+    out.push(note(T('Ta przeglądarka nie obsługuje powiadomień push. Na Androidzie użyj Chrome.')));
   } else if (st === 'denied') {
-    out.push(note('Powiadomienia są zablokowane. Odblokuj je w ustawieniach telefonu (iPhone: Ustawienia → Powiadomienia → Misja Dom; Android: ustawienia aplikacji → Powiadomienia).'));
+    out.push(note(T('Powiadomienia są zablokowane. Odblokuj je w ustawieniach telefonu (iPhone: Ustawienia → Powiadomienia → Misja Dom; Android: ustawienia aplikacji → Powiadomienia).')));
   } else if (st === 'off') {
     out.push(h('div', { class: 'row wrap' },
-      h('button', { class: 'btn', onclick: () => withBusy('Włączanie powiadomień…', () => Push.enable()) }, 'Włącz powiadomienia')));
+      h('button', { class: 'btn', onclick: () => withBusy(T('Włączanie powiadomień…'), () => Push.enable()) }, T('Włącz powiadomienia'))));
   } else {
-    out.push(h('div', { class: 'meta' }, '✓ Powiadomienia włączone na tym urządzeniu'),
+    out.push(h('div', { class: 'meta' }, T('✓ Powiadomienia włączone na tym urządzeniu')),
       h('div', { class: 'row wrap' },
-        h('button', { class: 'btn ghost', onclick: () => Push.test().catch((e) => notice('Nie udało się', friendlyError(e))) }, 'Pokaż testowe'),
-        h('button', { class: 'btn danger', onclick: () => withBusy('Wyłączanie…', () => Push.disable()) }, 'Wyłącz')));
+        h('button', { class: 'btn ghost', onclick: () => Push.test().catch((e) => notice(T('Nie udało się'), friendlyError(e))) }, T('Pokaż testowe')),
+        h('button', { class: 'btn danger', onclick: () => withBusy(T('Wyłączanie…'), () => Push.disable()) }, T('Wyłącz'))));
   }
   return out;
 }
 
 /* ---------- widoki ---------- */
 function renderSetup() {
-  const nameInput = h('input', { type: 'text', id: 's-name', maxlength: 24, placeholder: 'Imię domownika', autocomplete: 'off' });
-  const roleSel = h('select', { id: 's-role', 'aria-label': 'Rola' },
+  const nameInput = h('input', { type: 'text', id: 's-name', maxlength: 24, placeholder: T('Imię domownika'), autocomplete: 'off' });
+  const roleSel = h('select', { id: 's-role', 'aria-label': T('Rola') },
     Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === (draftPeople.length ? 'child' : 'parent') }, l)));
   const add = () => {
     const n = nameInput.value.trim();
@@ -856,30 +880,31 @@ function renderSetup() {
   };
   const list = h('ul', { class: 'setup-list' }, draftPeople.map((p, i) =>
     h('li', {}, h('span', {}, who({ name: p.name, color: COLORS[i % COLORS.length] }), ' · ', ROLES[p.role]),
-      h('button', { class: 'btn ghost small', onclick: () => { draftPeople.splice(i, 1); render(); } }, 'Usuń'))));
+      h('button', { class: 'btn ghost small', onclick: () => { draftPeople.splice(i, 1); render(); } }, T('Usuń')))));
   const form = h('form', { onsubmit: (e) => { e.preventDefault(); add(); } },
-    h('div', { class: 'row' }, nameInput, roleSel, h('button', { type: 'submit', class: 'btn ghost' }, 'Dodaj')));
+    h('div', { class: 'row' }, nameInput, roleSel, h('button', { type: 'submit', class: 'btn ghost' }, T('Dodaj'))));
   return h('section', {},
-    h('h1', {}, 'Misja: Dom'),
-    h('p', { class: 'sub' }, 'Plan dnia domu: rodzic układa zadania z godzinami, dzieci widzą swoje. Zacznij od dodania domowników.'),
+    langPicker(),
+    h('h1', {}, T('Misja: Dom')),
+    h('p', { class: 'sub' }, T('Plan dnia domu: rodzic układa zadania z godzinami, dzieci widzą swoje. Zacznij od dodania domowników.')),
     form, list,
     h('label', { class: 'check' },
       h('input', { type: 'checkbox', checked: draftSample, onchange: (e) => { draftSample = e.target.checked; } }),
-      'Dodaj przykładowe zadania (odkurzanie, zmywarka, koty…)'),
+      T('Dodaj przykładowe zadania (odkurzanie, zmywarka, koty…)')),
     h('button', {
       class: 'btn', disabled: draftPeople.length === 0,
       onclick: () => {
         state.members = draftPeople.map((p, i) => ({ id: uid(), name: p.name, role: p.role, color: COLORS[i % COLORS.length] }));
         if (draftSample) {
           state.tasks = SAMPLE_TASKS.map(([title, weight, repeat, time, days]) =>
-            ({ id: uid(), title, weight, repeat, time, days: days || [], date: '', assignee: null }));
+            ({ id: uid(), title: T(title), weight, repeat, time, days: days || [], date: '', assignee: null }));
         }
         draftPeople = []; save(); render();
       },
-    }, 'Zaczynamy'),
+    }, T('Zaczynamy')),
     Cloud.configured && h('div', { class: 'sub', style: 'margin-top:24px' },
-      'Ktoś z domowników już założył dom? ',
-      h('button', { class: 'btn ghost small', onclick: joinDialog }, 'Mam kod zaproszenia')));
+      T('Ktoś z domowników już założył dom?'), ' ',
+      h('button', { class: 'btn ghost small', onclick: joinDialog }, T('Mam kod zaproszenia'))));
 }
 
 function deleteTaskEverywhere(task) {
@@ -896,25 +921,25 @@ function askDeleteTask(task, d) {
   const repeating = (task.repeat === 'daily' || task.repeat === 'days') && d;
   if (!repeating) {
     confirmDelete(
-      `Usunąć zadanie „${task.title}”?` + (task.repeat === 'weekly' ? ' Zniknie z kolejnych tygodni.' : '') + ' Historia wykonanych zadań zostanie.',
+      T('Usunąć zadanie „{title}”?', { title: task.title }) + (task.repeat === 'weekly' ? ' ' + T('Zniknie z kolejnych tygodni.') : '') + ' ' + T('Historia wykonanych zadań zostanie.'),
       () => deleteTaskEverywhere(task));
     return;
   }
   const today = startOfDay(new Date());
   const days = Math.round((startOfDay(d) - today) / 864e5);
-  const dayWord = days === 0 ? 'dzisiaj' : days === 1 ? 'jutro' : `${DAY_SHORT[weekdayIdx(d)]} ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
-  openDialog('Usunąć zadanie?',
-    h('p', {}, `„${task.title}” powtarza się. Co chcesz usunąć?`),
+  const dayWord = days === 0 ? T('dzisiaj') : days === 1 ? T('jutro') : dayShortText(d);
+  openDialog(T('Usunąć zadanie?'),
+    h('p', {}, T('„{title}” powtarza się. Co chcesz usunąć?', { title: task.title })),
     h('div', { class: 'actions stack' },
-      h('button', { type: 'button', class: 'btn', onclick: () => { closeDialog(); skipTaskOn(task, d); } }, `Tylko ${dayWord}`),
-      h('button', { type: 'button', class: 'btn danger', onclick: () => { closeDialog(); deleteTaskEverywhere(task); } }, 'Całe zadanie (wszystkie dni)'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { closeDialog(); skipTaskOn(task, d); } }, T('Tylko {day}', { day: dayWord })),
+      h('button', { type: 'button', class: 'btn danger', onclick: () => { closeDialog(); deleteTaskEverywhere(task); } }, T('Całe zadanie (wszystkie dni)')),
       cancelBtn()));
 }
 
 /* ---------- potwierdzanie propozycji ---------- */
 function approveTask(t) {
   if (isTransfer(t) && new Date() >= transferCutoff(t.transferDay || t.date, t.time)) {
-    notice('Za późno na przejęcie', `Do terminu zostało mniej niż ${TRANSFER_MIN} minut, więc zadanie zostaje u nadawcy.`);
+    notice(T('Za późno na przejęcie'), T('Do terminu zostało mniej niż {n} minut, więc zadanie zostaje u nadawcy.', { n: TRANSFER_MIN }));
     rejectTask(t);
     return;
   }
@@ -927,23 +952,24 @@ function rejectTask(t) {
 }
 function proposalText(t) {
   const who_ = member(t.proposedBy);
-  const when = isTimed(t) ? ` o ${t.time}` : '';
+  const name = who_ ? who_.name : T('Ktoś');
+  const when = isTimed(t) ? ' ' + T('o {time}', { time: t.time }) : '';
   if (isTransfer(t)) {
-    const until = isTimed(t) ? ` Odpowiedz do ${hhmmOf(transferCutoff(t.transferDay || t.date, t.time))}.` : '';
-    return `${who_ ? who_.name : 'Ktoś'} prosi o przejęcie: „${t.title}” (${scheduleText(t)}${when}).${until}`;
+    const until = isTimed(t) ? ' ' + T('Odpowiedz do {time}.', { time: hhmmOf(transferCutoff(t.transferDay || t.date, t.time)) }) : '';
+    return T('{name} prosi o przejęcie: „{title}” ({schedule}{when}).{until}', { name, title: t.title, schedule: scheduleText(t), when, until });
   }
-  return `${who_ ? who_.name : 'Ktoś'} proponuje: „${t.title}” (${scheduleText(t)}${when}).`;
+  return T('{name} proponuje: „{title}” ({schedule}{when}).', { name, title: t.title, schedule: scheduleText(t), when });
 }
 function approveDialog(t) {
   const tr = isTransfer(t);
-  openDialog(tr ? 'Przejąć zadanie?' : 'Potwierdzić zadanie?', h('p', {}, proposalText(t)),
+  openDialog(tr ? T('Przejąć zadanie?') : T('Potwierdzić zadanie?'), h('p', {}, proposalText(t)),
     h('div', { class: 'actions stack' },
-      h('button', { type: 'button', class: 'btn', onclick: () => { closeDialog(); approveTask(t); } }, tr ? 'Przejmij' : 'Potwierdź'),
-      h('button', { type: 'button', class: 'btn danger', onclick: () => { closeDialog(); rejectTask(t); } }, tr ? 'Odrzuć (zadanie zostaje u nadawcy)' : 'Odrzuć (autor dostanie informację)'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { closeDialog(); approveTask(t); } }, tr ? T('Przejmij') : T('Potwierdź')),
+      h('button', { type: 'button', class: 'btn danger', onclick: () => { closeDialog(); rejectTask(t); } }, tr ? T('Odrzuć (zadanie zostaje u nadawcy)') : T('Odrzuć (autor dostanie informację)')),
       cancelBtn()));
 }
 function withdrawDialog(t) {
-  confirmDelete(isTransfer(t) ? `Wycofać prośbę o przejęcie „${t.title}”? Zadanie zostanie u Ciebie.` : `Wycofać propozycję „${t.title}”?`, () => rejectTask(t), 'Tak, wycofaj');
+  confirmDelete(isTransfer(t) ? T('Wycofać prośbę o przejęcie „{title}”? Zadanie zostanie u Ciebie.', { title: t.title }) : T('Wycofać propozycję „{title}”?', { title: t.title }), () => rejectTask(t), T('Tak, wycofaj'));
 }
 /* Karta zadania czekającego na potwierdzenie (blada, z przyciskami). */
 function pendingCard(t) {
@@ -952,21 +978,21 @@ function pendingCard(t) {
   const mine = canApprove(t), own = isAuthor(t);
   const timed = isTimed(t);
   const tr = isTransfer(t);
-  const whenLabel = timed ? (tr && t.date ? `${t.date.slice(8, 10)}.${t.date.slice(5, 7)} ${t.time}` : t.time) : t.date ? t.date.slice(8, 10) + '.' + t.date.slice(5, 7) : 'bez godziny';
+  const whenLabel = timed ? (tr && t.date ? `${t.date.slice(8, 10)}.${t.date.slice(5, 7)} ${t.time}` : t.time) : t.date ? t.date.slice(8, 10) + '.' + t.date.slice(5, 7) : T('bez godziny');
   const until = tr && timed ? hhmmOf(transferCutoff(t.transferDay || t.date, t.time)) : '';
   return h('div', { class: 'card pending' },
     h('div', { class: 'time' + (timed && !(tr && t.date) ? '' : ' small') }, whenLabel),
-    h('button', { class: 'body', disabled: tr || !(own || (isParent() && !mine)), onclick: () => taskForm(t), 'aria-label': `Czeka na potwierdzenie: ${t.title}` },
+    h('button', { class: 'body', disabled: tr || !(own || (isParent() && !mine)), onclick: () => taskForm(t), 'aria-label': T('Czeka na potwierdzenie: {title}', { title: t.title }) },
       h('div', { class: 'title' }, (tr ? '⇄ ' : '') + t.title),
       h('div', { class: 'meta' }, dots(t.weight), tr ? null : h('span', {}, scheduleText(t)), m && who(m),
-        h('span', { class: 'badge wait' }, tr ? 'Prośba o przejęcie' : 'Czeka na potwierdzenie'),
-        author && h('span', {}, 'od: ', author.name),
-        tr && until && h('span', {}, `odpowiedz do ${until}`),
-        !mine && !tr && h('span', {}, `potwierdza: ${approver}`))),
+        h('span', { class: 'badge wait' }, tr ? T('Prośba o przejęcie') : T('Czeka na potwierdzenie')),
+        author && h('span', {}, T('od:'), ' ', author.name),
+        tr && until && h('span', {}, T('odpowiedz do {time}', { time: until })),
+        !mine && !tr && h('span', {}, T('potwierdza: {who}', { who: approver })))),
     h('div', { class: 'pbtns' },
-      mine && h('button', { class: 'btn small', onclick: () => approveTask(t) }, tr ? 'Przejmij' : 'Potwierdź'),
-      mine && h('button', { class: 'btn ghost small', onclick: () => confirmDelete(tr ? `Odrzucić prośbę o przejęcie „${t.title}”? Zadanie zostanie u nadawcy.` : `Odrzucić propozycję „${t.title}”? Autor dostanie informację.`, () => rejectTask(t), 'Tak, odrzuć') }, 'Odrzuć'),
-      !mine && own && h('button', { class: 'btn ghost small', onclick: () => withdrawDialog(t) }, 'Wycofaj')));
+      mine && h('button', { class: 'btn small', onclick: () => approveTask(t) }, tr ? T('Przejmij') : T('Potwierdź')),
+      mine && h('button', { class: 'btn ghost small', onclick: () => confirmDelete(tr ? T('Odrzucić prośbę o przejęcie „{title}”? Zadanie zostanie u nadawcy.', { title: t.title }) : T('Odrzucić propozycję „{title}”? Autor dostanie informację.', { title: t.title }), () => rejectTask(t), T('Tak, odrzuć')) }, T('Odrzuć')),
+      !mine && own && h('button', { class: 'btn ghost small', onclick: () => withdrawDialog(t) }, T('Wycofaj'))));
 }
 /* Wszystkie propozycje, które mnie dotyczą (rodzic: wszystkie w domu; dziecko: własne). */
 function pendingForMe() {
@@ -978,11 +1004,10 @@ const HISTORY_DAYS = 14;
 let dayOffset = 0;
 
 function dayLabel(offset) {
-  if (offset === 0) return 'Dziś';
-  if (offset === -1) return 'Wczoraj';
-  if (offset === 1) return 'Jutro';
-  const d = addDays(startOfDay(new Date()), offset);
-  return `${DAY_SHORT[weekdayIdx(d)]} ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  if (offset === 0) return T('Dziś');
+  if (offset === -1) return T('Wczoraj');
+  if (offset === 1) return T('Jutro');
+  return dayShortText(addDays(startOfDay(new Date()), offset));
 }
 function shiftDay(n) {
   const next = Math.max(-HISTORY_DAYS, dayOffset + n);
@@ -999,11 +1024,11 @@ function shiftPlan(n) {
 function dayNav() {
   const go = (n) => { shiftDay(n); };
   return h('div', { class: 'plan-nav daynav' },
-    h('button', { class: 'btn ghost small', disabled: dayOffset <= -HISTORY_DAYS, onclick: () => go(-1), 'aria-label': 'Poprzedni dzień' }, '‹'),
+    h('button', { class: 'btn ghost small', disabled: dayOffset <= -HISTORY_DAYS, onclick: () => go(-1), 'aria-label': T('Poprzedni dzień') }, '‹'),
     h('strong', {}, dayLabel(dayOffset)),
     h('div', { class: 'row' },
-      dayOffset !== 0 && h('button', { class: 'btn ghost small', onclick: () => { dayOffset = 0; render(); } }, 'Dziś'),
-      h('button', { class: 'btn ghost small', onclick: () => go(1), 'aria-label': 'Następny dzień' }, '›')));
+      dayOffset !== 0 && h('button', { class: 'btn ghost small', onclick: () => { dayOffset = 0; render(); } }, T('Dziś')),
+      h('button', { class: 'btn ghost small', onclick: () => go(1), 'aria-label': T('Następny dzień') }, '›')));
 }
 
 function taskCard({ t, done, status }) {
@@ -1012,26 +1037,26 @@ function taskCard({ t, done, status }) {
   const timed = isTimed(t);
   const isToday = dayOffset === 0, past = dayOffset < 0;
   const canUndo = isToday && done && (parent || done.memberId === meId());
-  const badge = status === 'late' || status === 'overdue' ? h('span', { class: 'badge bad' }, 'Spóźnione')
-    : status === 'missed' ? h('span', { class: 'badge bad' }, 'Niezrobione')
-    : status === 'soon' ? h('span', { class: 'badge soon' }, 'Zaraz') : null;
+  const badge = status === 'late' || status === 'overdue' ? h('span', { class: 'badge bad' }, T('Spóźnione'))
+    : status === 'missed' ? h('span', { class: 'badge bad' }, T('Niezrobione'))
+    : status === 'soon' ? h('span', { class: 'badge soon' }, T('Zaraz')) : null;
   const editable = (parent || isOwnSelf(t)) && !past && !t.deleted;
   const viewDay = addDays(startOfDay(new Date()), dayOffset);
   const outgoing = !t.deleted && !past ? pendingTransferOf(t, dayKey(viewDay)) : null;   // moja prośba o przekazanie tego zadania
   const outTo = outgoing ? member(outgoing.assignee) : null;
   return h('div', { class: `card st-${status}` + (done ? ' done' : '') },
-    h('div', { class: 'time' + (timed ? '' : ' small') }, timed ? t.time : t.repeat === 'weekly' ? 'w tygodniu' : 'w ciągu dnia'),
-    h('button', { class: 'body', disabled: !editable, onclick: () => taskForm(t, { day: viewDay }), 'aria-label': editable ? `Edytuj: ${t.title}` : t.title },
+    h('div', { class: 'time' + (timed ? '' : ' small') }, timed ? t.time : t.repeat === 'weekly' ? T('w tygodniu') : T('w ciągu dnia')),
+    h('button', { class: 'body', disabled: !editable, onclick: () => taskForm(t, { day: viewDay }), 'aria-label': editable ? T('Edytuj: {title}', { title: t.title }) : t.title },
       h('div', { class: 'title' }, t.title),
-      h('div', { class: 'meta' }, dots(t.weight), t.deleted ? h('span', {}, 'zadanie usunięte') : h('span', {}, scheduleText(t)),
-        done ? h('span', {}, '✓ ', m ? m.name : 'ktoś', ' · ', fmtTime(done.ts)) : (m && who(m)), badge,
-        outgoing && h('span', { class: 'badge wait' }, `Przekazanie czeka: ${outTo ? outTo.name : '…'}`))),
-    !past && !done && canTransfer(t, viewDay) && h('button', { class: 'icon-btn', 'aria-label': `Przekaż zadanie: ${t.title}`, title: 'Przekaż komuś', onclick: () => transferDialog(t, viewDay) }, '⇄'),
-    editable && h('button', { class: 'icon-btn', 'aria-label': `Usuń zadanie: ${t.title}`, title: 'Usuń zadanie', onclick: () => askDeleteTask(t, viewDay) }, '✕'),
+      h('div', { class: 'meta' }, dots(t.weight), t.deleted ? h('span', {}, T('zadanie usunięte')) : h('span', {}, scheduleText(t)),
+        done ? h('span', {}, '✓ ', m ? m.name : T('ktoś'), ' · ', fmtTime(done.ts)) : (m && who(m)), badge,
+        outgoing && h('span', { class: 'badge wait' }, T('Przekazanie czeka: {name}', { name: outTo ? outTo.name : '…' })))),
+    !past && !done && canTransfer(t, viewDay) && h('button', { class: 'icon-btn', 'aria-label': T('Przekaż zadanie: {title}', { title: t.title }), title: T('Przekaż komuś'), onclick: () => transferDialog(t, viewDay) }, '⇄'),
+    editable && h('button', { class: 'icon-btn', 'aria-label': T('Usuń zadanie: {title}', { title: t.title }), title: T('Usuń zadanie'), onclick: () => askDeleteTask(t, viewDay) }, '✕'),
     isToday
       ? (done
-        ? (canUndo && h('button', { class: 'btn ghost small', onclick: () => undo(done) }, 'Cofnij'))
-        : h('button', { class: 'btn', onclick: () => onDone(t) }, 'Zrobione'))
+        ? (canUndo && h('button', { class: 'btn ghost small', onclick: () => undo(done) }, T('Cofnij')))
+        : h('button', { class: 'btn', onclick: () => onDone(t) }, T('Zrobione')))
       : null);
 }
 
@@ -1046,35 +1071,35 @@ function renderTasks() {
   const todo = items.filter((i) => !i.done), done = items.filter((i) => i.done);
   const total = items.length;
   const pct = total ? Math.round((done.length / total) * 100) : 0;
-  const dateText = viewDay.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+  const dateText = viewDay.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
   const meM = member(me);
-  const title = isToday ? (parent ? 'Dziś w domu' : meM ? `Cześć, ${meM.name}` : 'Moje zadania')
-    : past ? (dayOffset === -1 ? 'Wczoraj' : 'Historia') : (dayOffset === 1 ? 'Jutro' : dayLabel(dayOffset));
-  const emptyText = !isToday ? (past ? 'Brak zadań tego dnia.' : 'Nic nie zaplanowano na ten dzień.')
-    : (parent ? 'Brak zadań na dziś. Dodaj plan przyciskiem +.' : 'Na dziś nic do zrobienia.');
+  const title = isToday ? (parent ? T('Dziś w domu') : meM ? T('Cześć, {name}', { name: meM.name }) : T('Moje zadania'))
+    : past ? (dayOffset === -1 ? T('Wczoraj') : T('Historia')) : (dayOffset === 1 ? T('Jutro') : dayLabel(dayOffset));
+  const emptyText = !isToday ? (past ? T('Brak zadań tego dnia.') : T('Nic nie zaplanowano na ten dzień.'))
+    : (parent ? T('Brak zadań na dziś. Dodaj plan przyciskiem +.') : T('Na dziś nic do zrobienia.'));
   return h('section', {},
     h('h1', {}, title),
     h('p', { class: 'sub' }, dateText),
     dayNav(),
-    past && h('div', { class: 'note' }, `Historia z ostatnich ${HISTORY_DAYS} dni. Starsze dni usuwają się automatycznie.`),
-    parent && state.members.length > 1 && h('div', { class: 'chips filter', role: 'group', 'aria-label': 'Filtr osoby' },
-      h('button', { class: 'chip small', 'aria-pressed': String(!filterMember), onclick: () => { filterMember = null; render(); } }, 'Wszyscy'),
+    past && h('div', { class: 'note' }, T('Historia z ostatnich {n} dni. Starsze dni usuwają się automatycznie.', { n: HISTORY_DAYS })),
+    parent && state.members.length > 1 && h('div', { class: 'chips filter', role: 'group', 'aria-label': T('Filtr osoby') },
+      h('button', { class: 'chip small', 'aria-pressed': String(!filterMember), onclick: () => { filterMember = null; render(); } }, T('Wszyscy')),
       state.members.map((m) => h('button', { class: 'chip small', 'aria-pressed': String(filterMember === m.id), onclick: () => { filterMember = m.id; render(); } }, who(m)))),
     schoolBanner(viewDay),
-    !parent && !me && h('div', { class: 'note' }, 'Nie wybrano Twojego profilu. ',
-      h('button', { class: 'btn small', onclick: chooseMeDialog }, 'Wybierz, kim jesteś')),
+    !parent && !me && h('div', { class: 'note' }, T('Nie wybrano Twojego profilu.') + ' ',
+      h('button', { class: 'btn small', onclick: chooseMeDialog }, T('Wybierz, kim jesteś'))),
     isToday && pendingForMe().length > 0 && h('div', { class: 'pending-block' },
-      h('h2', {}, `Do potwierdzenia (${pendingForMe().length})`),
+      h('h2', {}, T('Do potwierdzenia ({n})', { n: pendingForMe().length })),
       pendingForMe().map(pendingCard)),
     total > 0 && h('div', {},
       h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `width:${pct}%` })),
-      h('small', { class: 'sub' }, `${done.length} z ${total} zrobione`)),
+      h('small', { class: 'sub' }, T('{done} z {total} zrobione', { done: done.length, total }))),
     total === 0 && h('div', { class: 'empty' }, emptyText),
-    todo.length > 0 && h('h2', {}, isToday ? 'Do zrobienia' : past ? 'Niezrobione' : 'Zaplanowane'),
+    todo.length > 0 && h('h2', {}, isToday ? T('Do zrobienia') : past ? T('Niezrobione') : T('Zaplanowane')),
     todo.map(taskCard),
-    done.length > 0 && h('h2', {}, 'Zrobione'),
+    done.length > 0 && h('h2', {}, T('Zrobione')),
     done.map(taskCard),
-    canAdd() && !past && h('button', { class: 'fab', onclick: () => taskForm(null, isToday ? null : { date: dayKey(viewDay) }), 'aria-label': 'Dodaj zadanie' }, '+'));
+    canAdd() && !past && h('button', { class: 'fab', onclick: () => taskForm(null, isToday ? null : { date: dayKey(viewDay) }), 'aria-label': T('Dodaj zadanie') }, '+'));
 }
 
 function renderStats() {
@@ -1089,27 +1114,27 @@ function renderStats() {
   const max = rows.length ? Math.max(1, rows[0].p) : 1;
 
   let note;
-  if (total === 0) note = 'Na razie pusto. Pierwsze odhaczone zadanie pojawi się tutaj.';
-  else if (rows.length < 2) note = 'Dodaj kolejnych domowników, żeby zobaczyć podział.';
+  if (total === 0) note = T('Na razie pusto. Pierwsze odhaczone zadanie pojawi się tutaj.');
+  else if (rows.length < 2) note = T('Dodaj kolejnych domowników, żeby zobaczyć podział.');
   else {
     const low = rows[rows.length - 1], high = rows[0];
     note = high.pct - low.pct > 20
-      ? `${low.m.name} ma na razie najmniej punktów (${low.pct}%). Może przejąć coś z ciężkich zadań?`
-      : 'Podział wygląda uczciwie. Tak trzymać!';
+      ? T('{name} ma na razie najmniej punktów ({pct}%). Może przejąć coś z ciężkich zadań?', { name: low.m.name, pct: low.pct })
+      : T('Podział wygląda uczciwie. Tak trzymać!');
   }
   const recent = [...state.log].filter((l) => member(l.memberId)).sort((a, b) => b.ts - a.ts).slice(0, 8);
 
   return h('section', {},
-    h('h1', {}, 'Podział'),
-    h('p', { class: 'sub' }, 'Punkty zależą od wysiłku zadania, nie od liczby odhaczeń.'),
+    h('h1', {}, T('Podział')),
+    h('p', { class: 'sub' }, T('Punkty zależą od wysiłku zadania, nie od liczby odhaczeń.')),
     h('div', { class: 'seg', role: 'group' },
-      h('button', { 'aria-pressed': String(range === 'week'), onclick: () => { range = 'week'; render(); } }, 'Ten tydzień'),
-      h('button', { 'aria-pressed': String(range === 'month'), onclick: () => { range = 'month'; render(); } }, 'Ostatnie 2 tygodnie')),
+      h('button', { 'aria-pressed': String(range === 'week'), onclick: () => { range = 'week'; render(); } }, T('Ten tydzień')),
+      h('button', { 'aria-pressed': String(range === 'month'), onclick: () => { range = 'month'; render(); } }, T('Ostatnie 2 tygodnie'))),
     rows.map(({ m, p, pct }) => h('div', { class: 'bar-row' },
-      h('div', { class: 'bar-head' }, who(m), h('span', {}, `${p} pkt · ${pct}%`)),
+      h('div', { class: 'bar-head' }, who(m), h('span', {}, T('{p} pkt · {pct}%', { p, pct }))),
       h('div', { class: 'bar' }, h('i', { style: `--c:${m.color};width:${(p / max) * 100}%` })))),
     h('div', { class: 'note' }, note),
-    recent.length > 0 && h('h2', {}, 'Ostatnio zrobione'),
+    recent.length > 0 && h('h2', {}, T('Ostatnio zrobione')),
     recent.length > 0 && h('ul', { class: 'log' }, recent.map((l) => {
       const m = member(l.memberId);
       return h('li', {}, h('span', {}, who(m), ' · ', l.title), h('time', {}, fmtTime(l.ts)));
@@ -1118,18 +1143,18 @@ function renderStats() {
 
 function renderHome() {
   const parent = isParent();
-  const input = h('input', { type: 'text', id: 'h-name', maxlength: 24, placeholder: 'Imię nowego domownika', autocomplete: 'off' });
-  const roleSel = h('select', { id: 'h-role', 'aria-label': 'Rola' }, Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === 'child' }, l)));
+  const input = h('input', { type: 'text', id: 'h-name', maxlength: 24, placeholder: T('Imię nowego domownika'), autocomplete: 'off' });
+  const roleSel = h('select', { id: 'h-role', 'aria-label': T('Rola') }, Object.entries(ROLES).map(([v, l]) => h('option', { value: v, selected: v === 'child' }, l)));
   return h('section', {},
-    h('h1', {}, 'Dom'),
-    h('p', { class: 'sub' }, parent ? 'Domownicy i ustawienia.' : 'Twoje urządzenie i ustawienia.'),
+    h('h1', {}, T('Dom')),
+    h('p', { class: 'sub' }, parent ? T('Domownicy i ustawienia.') : T('Twoje urządzenie i ustawienia.')),
     cloudSection(),
     pushSection(),
     schoolSection(),
-    parent && h('h2', {}, 'Domownicy'),
+    parent && h('h2', {}, T('Domownicy')),
     parent && state.members.map((m) => h('div', { class: 'card' },
       h('button', { class: 'body', onclick: () => memberForm(m) }, h('div', { class: 'title' }, who(m)), h('div', { class: 'meta' }, ROLES[m.role])),
-      h('button', { class: 'btn ghost small', onclick: () => memberForm(m) }, 'Edytuj'))),
+      h('button', { class: 'btn ghost small', onclick: () => memberForm(m) }, T('Edytuj')))),
     parent && state.members.length < COLORS.length && h('form', {
       onsubmit: (e) => {
         e.preventDefault();
@@ -1138,12 +1163,13 @@ function renderHome() {
         state.members.push({ id: uid(), name: n, role: roleSel.value, color: nextColor() });
         save(); render();
       },
-    }, h('div', { class: 'row' }, input, roleSel, h('button', { type: 'submit', class: 'btn' }, 'Dodaj'))),
-    parent && h('h2', {}, 'Dane'),
+    }, h('div', { class: 'row' }, input, roleSel, h('button', { type: 'submit', class: 'btn' }, T('Dodaj')))),
+    langSection(),
+    parent && h('h2', {}, T('Dane')),
     parent && h('button', { class: 'btn danger', onclick: () => confirmDelete(
-      'Wszystkie dane (domownicy, zadania, historia) zostaną skasowane z tego urządzenia.', () => {
+      T('Wszystkie dane (domownicy, zadania, historia) zostaną skasowane z tego urządzenia.'), () => {
         state = { members: [], tasks: [], log: [], school: [] }; save(); tab = 'tasks'; render();
-      }) }, 'Usuń wszystkie dane'),
+      }) }, T('Usuń wszystkie dane')),
     infoSection());
 }
 
@@ -1159,7 +1185,7 @@ function planRow({ t, done, status }, d) {
     ? (canApprove(t) ? () => approveDialog(t) : isAuthor(t) || parent ? () => taskForm(t, d ? { day: d } : null) : null)
     : () => taskForm(t, d ? { day: d } : null);
   const disabled = pending ? !onTap : ((!parent && !isOwnSelf(t)) || past);
-  return h('button', { class: `prow st-${status}`, disabled, onclick: onTap || undefined, 'aria-label': pending ? `${t.title} (czeka na potwierdzenie)` : t.title },
+  return h('button', { class: `prow st-${status}`, disabled, onclick: onTap || undefined, 'aria-label': pending ? T('{title} (czeka na potwierdzenie)', { title: t.title }) : t.title },
     h('span', { class: 'ptime' }, isTimed(t) ? t.time : ''),
     h('span', { class: 'ptitle' }, (isTransfer(t) && pending ? '⇄ ' : '') + t.title),
     m && h('i', { class: 'dot', style: `--c:${m.color}`, title: m.name }),
@@ -1172,19 +1198,19 @@ function dayBlock(d, { showHeader = true } = {}) {
   const done = items.filter((i) => i.status === 'done').length;
   return h('div', { class: 'dayblock' },
     showHeader && h('div', { class: 'dayhead' + (sameDay(d, today) ? ' today' : '') },
-      h('strong', {}, `${DAY_SHORT[weekdayIdx(d)]} ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`),
+      h('strong', {}, dayShortText(d)),
       h('span', { class: 'sub' }, items.length ? `${done}/${items.length}` : ''),
-      canAdd() && startOfDay(d) >= startOfDay(today) && h('button', { class: 'icon-btn add', 'aria-label': `Dodaj zadanie na ${dayKey(d)}`, onclick: () => taskForm(null, { date: dayKey(d) }) }, '+')),
+      canAdd() && startOfDay(d) >= startOfDay(today) && h('button', { class: 'icon-btn add', 'aria-label': T('Dodaj zadanie na {date}', { date: dayKey(d) }), onclick: () => taskForm(null, { date: dayKey(d) }) }, '+')),
     schoolNote(d),
-    items.length ? items.map((i) => planRow(i, d)) : h('div', { class: 'empty-day' }, 'Brak zadań'));
+    items.length ? items.map((i) => planRow(i, d)) : h('div', { class: 'empty-day' }, T('Brak zadań')));
 }
 function planNav(title, onPrev, onNext) {
   return h('div', { class: 'plan-nav' },
-    h('button', { class: 'btn ghost small', onclick: onPrev, 'aria-label': 'Wstecz' }, '‹'),
+    h('button', { class: 'btn ghost small', onclick: onPrev, 'aria-label': T('Wstecz') }, '‹'),
     h('strong', {}, title),
     h('div', { class: 'row' },
-      h('button', { class: 'btn ghost small', onclick: () => { planAnchor = startOfDay(new Date()); planDay = startOfDay(new Date()); render(); } }, 'Dziś'),
-      h('button', { class: 'btn ghost small', onclick: onNext, 'aria-label': 'Dalej' }, '›')));
+      h('button', { class: 'btn ghost small', onclick: () => { planAnchor = startOfDay(new Date()); planDay = startOfDay(new Date()); render(); } }, T('Dziś')),
+      h('button', { class: 'btn ghost small', onclick: onNext, 'aria-label': T('Dalej') }, '›')));
 }
 /* Okno kroczące: 7 dni licząc od wybranego dnia (domyślnie od dziś), przesuwane co 7 dni. */
 function weekView() {
@@ -1196,7 +1222,7 @@ function weekView() {
     planNav(title, () => { planAnchor = addDays(start, -7); render(); }, () => { planAnchor = addDays(start, 7); render(); }),
     ...Array.from({ length: 7 }, (_, i) => dayBlock(addDays(start, i))),
     floating.length > 0 && h('div', { class: 'dayblock' },
-      h('div', { class: 'dayhead' }, h('strong', {}, 'W ciągu tygodnia'), h('span', { class: 'sub' }, 'bez konkretnego dnia')),
+      h('div', { class: 'dayhead' }, h('strong', {}, T('W ciągu tygodnia')), h('span', { class: 'sub' }, T('bez konkretnego dnia'))),
       floating.map((i) => planRow(i, null)))];
 }
 /* Okno kroczące: 30 dni licząc od wybranego dnia (domyślnie od dziś), przesuwane co 30 dni. */
@@ -1218,7 +1244,7 @@ function monthView() {
       const colors = [...new Set(items.map((x) => (member(x.t.assignee) || { color: 'var(--muted)' }).color))].slice(0, 3);
       const cls = 'mcell' + (sameDay(d, today) ? ' today' : '') + (sameDay(d, planDay) ? ' sel' : '');
       const monthMark = (i === 0 || d.getDate() === 1) ? h('span', { class: 'mmon' }, MONTHS_SHORT[d.getMonth()]) : null;
-      return h('button', { class: cls, onclick: () => { planDay = d; render(); }, 'aria-label': `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}, zadań: ${items.length}`, 'aria-pressed': String(sameDay(d, planDay)) },
+      return h('button', { class: cls, onclick: () => { planDay = d; render(); }, 'aria-label': T('{day} {month}, zadań: {n}', { day: d.getDate(), month: MONTHS_GEN[d.getMonth()], n: items.length }), 'aria-pressed': String(sameDay(d, planDay)) },
         h('span', {}, d.getDate()),
         monthMark,
         h('span', { class: 'mdots' }, colors.map((c) => h('i', { style: `--c:${c}` }))),
@@ -1229,25 +1255,25 @@ function monthView() {
     grid,
     h('h2', {}, `${DAY_SHORT[weekdayIdx(planDay)]} ${planDay.getDate()} ${MONTHS_GEN[planDay.getMonth()]}`),
     dayBlock(planDay, { showHeader: false }),
-    canAdd() && startOfDay(planDay) >= startOfDay(new Date()) && h('button', { class: 'btn ghost', onclick: () => taskForm(null, { date: dayKey(planDay) }) }, '+ Dodaj zadanie na ten dzień')];
+    canAdd() && startOfDay(planDay) >= startOfDay(new Date()) && h('button', { class: 'btn ghost', onclick: () => taskForm(null, { date: dayKey(planDay) }) }, T('+ Dodaj zadanie na ten dzień'))];
 }
 function renderPlan() {
   return h('section', {},
-    h('h1', {}, 'Plan'),
-    h('p', { class: 'sub' }, isParent() ? 'Zadania na kolejne dni. Dotknij zadania, żeby je zmienić, albo „+”, żeby dodać nowe.' : 'Twoje zadania na kolejne dni.'),
-    isParent() && state.members.length > 1 && h('div', { class: 'chips filter', role: 'group', 'aria-label': 'Filtr osoby' },
-      h('button', { class: 'chip small', 'aria-pressed': String(!filterMember), onclick: () => { filterMember = null; render(); } }, 'Wszyscy'),
+    h('h1', {}, T('Plan')),
+    h('p', { class: 'sub' }, isParent() ? T('Zadania na kolejne dni. Dotknij zadania, żeby je zmienić, albo „+”, żeby dodać nowe.') : T('Twoje zadania na kolejne dni.')),
+    isParent() && state.members.length > 1 && h('div', { class: 'chips filter', role: 'group', 'aria-label': T('Filtr osoby') },
+      h('button', { class: 'chip small', 'aria-pressed': String(!filterMember), onclick: () => { filterMember = null; render(); } }, T('Wszyscy')),
       state.members.map((m) => h('button', { class: 'chip small', 'aria-pressed': String(filterMember === m.id), onclick: () => { filterMember = m.id; render(); } }, who(m)))),
     h('div', { class: 'seg', role: 'group' },
-      h('button', { 'aria-pressed': String(planMode === 'week'), onclick: () => { planMode = 'week'; render(); } }, '7 dni'),
-      h('button', { 'aria-pressed': String(planMode === 'month'), onclick: () => { planMode = 'month'; render(); } }, '30 dni')),
+      h('button', { 'aria-pressed': String(planMode === 'week'), onclick: () => { planMode = 'week'; render(); } }, T('7 dni')),
+      h('button', { 'aria-pressed': String(planMode === 'month'), onclick: () => { planMode = 'month'; render(); } }, T('30 dni'))),
     planMode === 'week' ? weekView() : monthView());
 }
 
 function renderNav() {
-  const items = [['tasks', '✓', 'Dziś'], ['plan', '▦', 'Plan']];
-  if (isParent()) items.push(['stats', '◔', 'Podział']);
-  items.push(['home', '⌂', 'Dom']);
+  const items = [['tasks', '✓', T('Dziś')], ['plan', '▦', T('Plan')]];
+  if (isParent()) items.push(['stats', '◔', T('Podział')]);
+  items.push(['home', '⌂', T('Dom')]);
   return items.map(([id, icon, label]) =>
     h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { tab = id; render(); window.scrollTo(0, 0); } },
       h('span', { 'aria-hidden': 'true' }, icon), label));

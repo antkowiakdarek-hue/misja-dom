@@ -1,0 +1,228 @@
+'use strict';
+/* Języki aplikacji: polski (domyślny) i francuski.
+   T('polski tekst', {zmienna}) zwraca tekst w wybranym języku. Klucz = polski tekst, więc po polsku nic się nie zmienia,
+   a brakujący wpis w słowniku po prostu pokaże polski tekst. Zmiana języka zapisuje wybór i przeładowuje aplikację. */
+const I18N = (() => {
+  const KEY = 'po-rowno-lang';
+  const CACHE = 'po-rowno-lang';   // service worker czyta stąd język, żeby tłumaczyć powiadomienia push
+  const LANGS = [['pl', 'Polski'], ['fr', 'Français']];
+  let lang = 'pl';
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved === 'pl' || saved === 'fr') lang = saved;
+    else if (/^fr/i.test(navigator.language || '')) lang = 'fr';
+  } catch (e) { /* brak dostępu do localStorage: zostaje polski */ }
+
+  const FR = {
+    // role, ciężar, powtarzanie
+    'Lekkie': 'Léger', 'Średnie': 'Moyen', 'Ciężkie': 'Lourd',
+    'Codziennie': 'Tous les jours', 'Wybrane dni tygodnia': 'Certains jours de la semaine',
+    'Raz w tygodniu (dowolny dzień)': 'Une fois par semaine (n’importe quel jour)', 'Jednorazowo': 'Une seule fois',
+    'Raz w tygodniu': 'Une fois par semaine', 'Pn–Pt': 'Lu–Ve',
+    'Rodzic': 'Parent', 'Dziecko': 'Enfant', 'rodzic': 'parent',
+    // przykładowe zadania
+    'Odkurzyć i umyć podłogi': 'Passer l’aspirateur et laver les sols', 'Opróżnić zmywarkę': 'Vider le lave-vaisselle',
+    'Nakarmić koty': 'Nourrir les chats', 'Wynieść śmieci': 'Sortir les poubelles', 'Zrobić pranie': 'Faire la lessive',
+    'Zakupy na tydzień': 'Courses de la semaine',
+    // czas
+    'dziś': 'aujourd’hui', 'dzisiaj': 'aujourd’hui', 'jutro': 'demain',
+    'Dziś': 'Aujourd’hui', 'Wczoraj': 'Hier', 'Jutro': 'Demain', 'Historia': 'Historique',
+    'o {time}': 'à {time}', 'Odpowiedz do {time}.': 'Réponds avant {time}.',
+    // plan lekcji
+    ' (w dniach: {days})': ' (les jours : {days})',
+    '{name} jest wtedy w szkole{days}: lekcje {start}–{end}, w domu ok. {home}. Zmień godzinę albo wyślij mimo to.':
+      '{name} est alors à l’école{days} : cours de {start} à {end}, à la maison vers {home}. Change l’heure ou envoie quand même.',
+    'nie wpisano planu': 'emploi du temps non saisi', 'bez lekcji': 'pas de cours', ' (różne godziny)': ' (horaires variables)',
+    'droga {n} min': 'trajet {n} min',
+    'Dodaj swój plan lekcji, żeby aplikacja ostrzegała, gdy zadanie wypada w szkole.': 'Ajoute ton emploi du temps pour que l’appli te prévienne quand une tâche tombe pendant les cours.',
+    ': szkoła {start}–{end}, w domu ok. {home}': ' : école {start}–{end}, à la maison vers {home}', ': bez lekcji': ' : pas de cours',
+    ' {start}–{end}, w domu ok. {home}': ' {start}–{end}, à la maison vers {home}', ' bez lekcji': ' pas de cours',
+    'Plan lekcji: {name}': 'Emploi du temps : {name}', 'Plan lekcji': 'Emploi du temps',
+    'Droga do domu: {n} min.': 'Trajet jusqu’à la maison : {n} min.', 'Dni wolne: {list}.': 'Jours libres : {list}.',
+    'Zamknij': 'Fermer', 'Wolne od': 'Libre à partir du', 'Wolne do': 'Libre jusqu’au',
+    'Lekcje w dniu {day}': 'Cours le {day}', 'Początek {day}': 'Début {day}', 'Koniec {day}': 'Fin {day}',
+    '{day}: godzina końca musi być późniejsza niż początku.': '{day} : l’heure de fin doit être après l’heure de début.',
+    'Zaznacz dni z lekcjami i wpisz, od której do której jesteś w szkole.': 'Coche les jours de cours et indique de quelle heure à quelle heure tu es à l’école.',
+    'Kopiuj poniedziałek na Wt–Pt': 'Copier le lundi sur Ma–Ve',
+    'Ile minut zajmuje droga do domu?': 'Combien de minutes dure le trajet jusqu’à la maison ?',
+    'Dni wolne od szkoły (ferie, święta)': 'Jours sans école (vacances, jours fériés)',
+    'Wybierz poprawny zakres dat (od ≤ do).': 'Choisis une période valide (début ≤ fin).',
+    'Plan wpisuje dziecko, Ty masz wgląd.': 'C’est l’enfant qui saisit l’emploi du temps, tu peux le consulter.',
+    'Godziny w szkole i droga do domu. Aplikacja ostrzeże, gdy zadanie wypada w czasie lekcji.': 'Horaires à l’école et trajet jusqu’à la maison. L’appli te préviendra quand une tâche tombe pendant les cours.',
+    'Pokaż': 'Afficher', 'Edytuj': 'Modifier', 'Dodaj': 'Ajouter',
+    // przekazywanie
+    'Za późno': 'Trop tard', 'Do terminu zostało mniej niż {n} minut, więc zadanie zostaje u Ciebie.': 'Il reste moins de {n} minutes avant l’échéance, la tâche reste donc chez toi.',
+    'Brak adresata': 'Aucun destinataire', 'W domu nie ma nikogo innego, komu można przekazać zadanie.': 'Il n’y a personne d’autre à qui passer la tâche.',
+    'Uwaga: szkoła': 'Attention : école',
+    '{name} jest wtedy w szkole: lekcje {start}–{end}, w domu ok. {home}. Prośba i tak może zostać wysłana, ale {name} może nie zdążyć odpowiedzieć.':
+      '{name} est alors à l’école : cours de {start} à {end}, à la maison vers {home}. Tu peux quand même envoyer la demande, mais {name} n’aura peut-être pas le temps de répondre.',
+    'Wyślij mimo to': 'Envoyer quand même', 'Wybierz kogoś innego': 'Choisir quelqu’un d’autre',
+    'Przekaż zadanie': 'Passer la tâche',
+    '„{title}” ({time}, {day}). Wybierz, kto ma je przejąć.': '« {title} » ({time}, {day}). Choisis qui doit la reprendre.',
+    'Zadanie zostaje u Ciebie, dopóki ktoś go nie przejmie. Adresat może odpowiedzieć do {time}; bez odpowiedzi albo po odrzuceniu zadanie zostaje u Ciebie. Przekazanie dotyczy tylko tego dnia.':
+      'La tâche reste chez toi tant que personne ne la reprend. Le destinataire peut répondre jusqu’à {time} ; sans réponse ou en cas de refus, la tâche reste chez toi. Le transfert ne concerne que ce jour.',
+    // okna
+    'Anuluj': 'Annuler', 'Tak, usuń': 'Oui, supprimer', 'Na pewno?': 'Vraiment ?',
+    'Kim jesteś?': 'Qui es-tu ?', 'Wybierz swój profil w zakładce Dom, żeby odhaczać zadania.': 'Choisis ton profil dans l’onglet Maison pour pouvoir cocher les tâches.',
+    'Kto to zrobił?': 'Qui l’a fait ?',
+    // formularz zadania
+    'np. Opróżnić zmywarkę': 'ex. Vider le lave-vaisselle', 'Dni tygodnia': 'Jours de la semaine', 'Ciężar zadania': 'Effort de la tâche',
+    'O której godzinie?': 'À quelle heure ?', 'W które dni?': 'Quels jours ?', 'Data (puste = do skutku)': 'Date (vide = jusqu’à ce que ce soit fait)',
+    'Pominięte dni (dotknij, żeby przywrócić)': 'Jours ignorés (touche pour rétablir)',
+    'Zapisz': 'Enregistrer', 'Dla wszystkich (wspólne)': 'Pour tous (commun)',
+    'To zadanie czeka na potwierdzenie.': 'Cette tâche attend une validation.',
+    'To zadanie wymaga potwierdzenia: {who}. Do tego czasu będzie blade i bez przypomnień.': 'Cette tâche doit être validée par : {who}. D’ici là elle apparaît en pâle et sans rappels.',
+    'To zadanie jest tylko dla Ciebie: bez potwierdzenia, przypomni Ci o sobie.': 'Cette tâche est seulement pour toi : sans validation, elle te le rappellera.',
+    'Wyślij do potwierdzenia': 'Envoyer pour validation', '{label} mimo to': '{label} quand même',
+    'Wybierz dni': 'Choisis les jours', 'Zaznacz przynajmniej jeden dzień tygodnia.': 'Coche au moins un jour de la semaine.',
+    'Co trzeba zrobić?': 'Que faut-il faire ?', 'Dla kogo?': 'Pour qui ?', 'Jak często?': 'À quelle fréquence ?',
+    'Ile wysiłku to wymaga?': 'Quel effort cela demande-t-il ?', 'Usuń': 'Supprimer', 'Wycofaj': 'Retirer',
+    'Nowe zadanie': 'Nouvelle tâche', 'Edytuj zadanie': 'Modifier la tâche',
+    'Domownik': 'Membre de la maison', 'Imię': 'Prénom', 'Rola': 'Rôle',
+    'Usunąć {name}? Jego wcześniejsze wpisy znikną z podziału.': 'Supprimer {name} ? Ses anciennes entrées disparaîtront du partage.',
+    // chmura
+    'Zsynchronizowano': 'Synchronisé', 'Synchronizacja…': 'Synchronisation…',
+    'Brak internetu. Zmiany wyślą się później.': 'Pas d’internet. Les changements seront envoyés plus tard.',
+    'Błąd synchronizacji': 'Erreur de synchronisation', 'Utracono dostęp do domu': 'Accès à la maison perdu',
+    'W Supabase włącz „Allow anonymous sign-ins” (Authentication → Sign In / Providers).': 'Dans Supabase, active « Allow anonymous sign-ins » (Authentication → Sign In / Providers).',
+    'Brak połączenia z internetem lub z Supabase.': 'Pas de connexion à internet ou à Supabase.', 'Nieznany błąd.': 'Erreur inconnue.',
+    'Chwileczkę…': 'Un instant…', 'Nie udało się': 'Échec',
+    'Skopiowano': 'Copié', 'Kod jest w schowku.': 'Le code est dans le presse-papiers.', 'Kod': 'Code',
+    'Brak profili': 'Aucun profil', 'Poproś rodzica, żeby dodał Twoje imię w zakładce Dom.': 'Demande à un parent d’ajouter ton prénom dans l’onglet Maison.',
+    'Najpierw dodaj domowników.': 'Ajoute d’abord les membres de la maison.',
+    'Zapisywanie…': 'Enregistrement…', 'Kim jesteś na tym urządzeniu?': 'Qui es-tu sur cet appareil ?',
+    'Dzięki temu zadania odhaczysz jako ta osoba.': 'Ainsi tu cocheras les tâches en tant que cette personne.',
+    'np. K7M2QX9A': 'ex. K7M2QX9A', 'Dołącz do wspólnego domu': 'Rejoindre la maison partagée', 'Dołączanie…': 'Connexion…',
+    'Dane z tego urządzenia zostaną zastąpione danymi wspólnego domu.': 'Les données de cet appareil seront remplacées par celles de la maison partagée.',
+    'Tak, dołącz': 'Oui, rejoindre', 'Kod zaproszenia (od rodzica)': 'Code d’invitation (donné par un parent)', 'Dołącz': 'Rejoindre',
+    'Kopiuj': 'Copier', 'Wspólny dom': 'Maison partagée',
+    'Synchronizacja między telefonami nie jest jeszcze skonfigurowana (instrukcja w folderze po-rowno-setup).': 'La synchronisation entre téléphones n’est pas encore configurée (instructions dans le dossier po-rowno-setup).',
+    'Połącz telefony domowników, żeby wszyscy widzieli ten sam plan dnia.': 'Relie les téléphones de la famille pour que tout le monde voie le même planning.',
+    'Tworzenie domu…': 'Création de la maison…', 'Utwórz wspólny dom': 'Créer une maison partagée', 'Dołącz kodem': 'Rejoindre avec un code',
+    'To urządzenie ({role})': 'Cet appareil ({role})', 'Nie wybrano profilu': 'Aucun profil choisi', 'Zmień': 'Changer', 'Wybierz': 'Choisir',
+    'Kod dla rodziców': 'Code pour les parents', 'Kod dla dzieci (widzą tylko swoje zadania)': 'Code pour les enfants (ils ne voient que leurs tâches)',
+    'Spróbuj ponownie': 'Réessayer',
+    'To urządzenie przestanie się synchronizować i dostawać powiadomienia. Dane zostaną tu jako kopia lokalna.': 'Cet appareil ne se synchronisera plus et ne recevra plus de notifications. Les données resteront ici en copie locale.',
+    'Tak, odłącz': 'Oui, déconnecter', 'Odłącz to urządzenie': 'Déconnecter cet appareil',
+    // informacje, język
+    'Odświeżanie…': 'Actualisation…', 'sprawdzanie…': 'vérification…', 'brak': 'aucun', 'brak danych': 'pas de données',
+    'Informacje': 'Informations', 'Wersja aplikacji:': 'Version de l’appli :', 'Pamięć podręczna (service worker):': 'Cache (service worker) :',
+    'Odśwież aplikację': 'Actualiser l’appli', 'Język': 'Langue',
+    // powiadomienia
+    'Powiadomienia': 'Notifications', 'Telefon da znać o nowym zadaniu i gdy zadanie jest spóźnione.': 'Le téléphone te prévient d’une nouvelle tâche et quand une tâche est en retard.',
+    'Najpierw wybierz swój profil powyżej, żeby powiadomienia trafiały do Ciebie.': 'Choisis d’abord ton profil ci-dessus pour recevoir les notifications.',
+    'Na iPhonie powiadomienia działają tylko z aplikacji dodanej do ekranu początkowego (Safari → Udostępnij → Dodaj do ekranu początkowego, iOS 16.4 lub nowszy). Otwórz aplikację z ikony i włącz je tam.':
+      'Sur iPhone, les notifications ne fonctionnent que si l’appli est ajoutée à l’écran d’accueil (Safari → Partager → Sur l’écran d’accueil, iOS 16.4 ou plus récent). Ouvre l’appli depuis l’icône et active-les là.',
+    'Ta przeglądarka nie obsługuje powiadomień push. Na Androidzie użyj Chrome.': 'Ce navigateur ne gère pas les notifications push. Sur Android, utilise Chrome.',
+    'Powiadomienia są zablokowane. Odblokuj je w ustawieniach telefonu (iPhone: Ustawienia → Powiadomienia → Misja Dom; Android: ustawienia aplikacji → Powiadomienia).':
+      'Les notifications sont bloquées. Débloque-les dans les réglages du téléphone (iPhone : Réglages → Notifications → Misja Dom ; Android : réglages de l’appli → Notifications).',
+    'Włączanie powiadomień…': 'Activation des notifications…', 'Włącz powiadomienia': 'Activer les notifications',
+    '✓ Powiadomienia włączone na tym urządzeniu': '✓ Notifications activées sur cet appareil',
+    'Pokaż testowe': 'Afficher un test', 'Wyłączanie…': 'Désactivation…', 'Wyłącz': 'Désactiver',
+    'Zgoda na powiadomienia nie została udzielona.': 'L’autorisation des notifications n’a pas été accordée.',
+    'Tak będą wyglądać powiadomienia.': 'Voilà à quoi ressembleront les notifications.',
+    // start
+    'Imię domownika': 'Prénom du membre', 'Misja: Dom': 'Mission : Maison',
+    'Plan dnia domu: rodzic układa zadania z godzinami, dzieci widzą swoje. Zacznij od dodania domowników.': 'Le planning de la maison : les parents organisent les tâches avec des horaires, les enfants voient les leurs. Commence par ajouter les membres de la maison.',
+    'Dodaj przykładowe zadania (odkurzanie, zmywarka, koty…)': 'Ajouter des tâches d’exemple (aspirateur, lave-vaisselle, chats…)',
+    'Zaczynamy': 'C’est parti', 'Ktoś z domowników już założył dom?': 'Quelqu’un de la famille a déjà créé la maison ?', 'Mam kod zaproszenia': 'J’ai un code d’invitation',
+    // usuwanie
+    'Usunąć zadanie „{title}”?': 'Supprimer la tâche « {title} » ?', 'Zniknie z kolejnych tygodni.': 'Elle disparaîtra des semaines suivantes.',
+    'Historia wykonanych zadań zostanie.': 'L’historique des tâches faites est conservé.',
+    'Usunąć zadanie?': 'Supprimer la tâche ?', '„{title}” powtarza się. Co chcesz usunąć?': '« {title} » se répète. Que veux-tu supprimer ?',
+    'Tylko {day}': 'Seulement {day}', 'Całe zadanie (wszystkie dni)': 'Toute la tâche (tous les jours)',
+    // potwierdzanie
+    'Za późno na przejęcie': 'Trop tard pour la reprendre', 'Do terminu zostało mniej niż {n} minut, więc zadanie zostaje u nadawcy.': 'Il reste moins de {n} minutes avant l’échéance, la tâche reste donc chez l’expéditeur.',
+    'Ktoś': 'Quelqu’un',
+    '{name} prosi o przejęcie: „{title}” ({schedule}{when}).{until}': '{name} demande de reprendre : « {title} » ({schedule}{when}).{until}',
+    '{name} proponuje: „{title}” ({schedule}{when}).': '{name} propose : « {title} » ({schedule}{when}).',
+    'Przejąć zadanie?': 'Reprendre la tâche ?', 'Potwierdzić zadanie?': 'Valider la tâche ?', 'Przejmij': 'Reprendre', 'Potwierdź': 'Valider',
+    'Odrzuć (zadanie zostaje u nadawcy)': 'Refuser (la tâche reste chez l’expéditeur)', 'Odrzuć (autor dostanie informację)': 'Refuser (l’auteur sera prévenu)',
+    'Wycofać prośbę o przejęcie „{title}”? Zadanie zostanie u Ciebie.': 'Retirer la demande de reprise de « {title} » ? La tâche reste chez toi.',
+    'Wycofać propozycję „{title}”?': 'Retirer la proposition « {title} » ?', 'Tak, wycofaj': 'Oui, retirer',
+    'bez godziny': 'sans heure', 'Czeka na potwierdzenie: {title}': 'En attente de validation : {title}',
+    'Prośba o przejęcie': 'Demande de reprise', 'Czeka na potwierdzenie': 'En attente de validation', 'od:': 'de :',
+    'odpowiedz do {time}': 'réponds avant {time}', 'potwierdza: {who}': 'valide : {who}',
+    'Odrzucić prośbę o przejęcie „{title}”? Zadanie zostanie u nadawcy.': 'Refuser la demande de reprise de « {title} » ? La tâche reste chez l’expéditeur.',
+    'Odrzucić propozycję „{title}”? Autor dostanie informację.': 'Refuser la proposition « {title} » ? L’auteur sera prévenu.',
+    'Tak, odrzuć': 'Oui, refuser', 'Odrzuć': 'Refuser',
+    // Dziś
+    'Poprzedni dzień': 'Jour précédent', 'Następny dzień': 'Jour suivant',
+    'Spóźnione': 'En retard', 'Niezrobione': 'Pas fait', 'Zaraz': 'Bientôt',
+    'w tygodniu': 'cette semaine', 'w ciągu dnia': 'dans la journée', 'zadanie usunięte': 'tâche supprimée', 'ktoś': 'quelqu’un',
+    'Przekazanie czeka: {name}': 'Transfert en attente : {name}',
+    'Edytuj: {title}': 'Modifier : {title}', 'Przekaż zadanie: {title}': 'Passer la tâche : {title}', 'Przekaż komuś': 'Passer à quelqu’un',
+    'Usuń zadanie: {title}': 'Supprimer la tâche : {title}', 'Usuń zadanie': 'Supprimer la tâche', 'Cofnij': 'Annuler', 'Zrobione': 'Fait',
+    'Dziś w domu': 'Aujourd’hui à la maison', 'Cześć, {name}': 'Salut {name}', 'Moje zadania': 'Mes tâches',
+    'Brak zadań tego dnia.': 'Aucune tâche ce jour-là.', 'Nic nie zaplanowano na ten dzień.': 'Rien de prévu ce jour-là.',
+    'Brak zadań na dziś. Dodaj plan przyciskiem +.': 'Aucune tâche aujourd’hui. Ajoute-en avec le bouton +.', 'Na dziś nic do zrobienia.': 'Rien à faire aujourd’hui.',
+    'Historia z ostatnich {n} dni. Starsze dni usuwają się automatycznie.': 'Historique des {n} derniers jours. Les jours plus anciens sont supprimés automatiquement.',
+    'Filtr osoby': 'Filtre par personne', 'Wszyscy': 'Tout le monde',
+    'Nie wybrano Twojego profilu.': 'Ton profil n’est pas choisi.', 'Wybierz, kim jesteś': 'Choisis qui tu es',
+    'Do potwierdzenia ({n})': 'À valider ({n})', '{done} z {total} zrobione': '{done} sur {total} faites',
+    'Do zrobienia': 'À faire', 'Zaplanowane': 'Prévues', 'Dodaj zadanie': 'Ajouter une tâche',
+    // Podział
+    'Podział': 'Partage',
+    'Na razie pusto. Pierwsze odhaczone zadanie pojawi się tutaj.': 'Rien pour l’instant. La première tâche cochée apparaîtra ici.',
+    'Dodaj kolejnych domowników, żeby zobaczyć podział.': 'Ajoute d’autres membres pour voir le partage.',
+    '{name} ma na razie najmniej punktów ({pct}%). Może przejąć coś z ciężkich zadań?': '{name} a pour l’instant le moins de points ({pct} %). Peut-être reprendre une tâche lourde ?',
+    'Podział wygląda uczciwie. Tak trzymać!': 'Le partage semble équitable. Continuez comme ça !',
+    'Punkty zależą od wysiłku zadania, nie od liczby odhaczeń.': 'Les points dépendent de l’effort de la tâche, pas du nombre de coches.',
+    'Ten tydzień': 'Cette semaine', 'Ostatnie 2 tygodnie': '2 dernières semaines', '{p} pkt · {pct}%': '{p} pts · {pct} %', 'Ostatnio zrobione': 'Faites récemment',
+    // Dom
+    'Dom': 'Maison', 'Domownicy i ustawienia.': 'Membres de la maison et réglages.', 'Twoje urządzenie i ustawienia.': 'Ton appareil et tes réglages.',
+    'Domownicy': 'Membres', 'Imię nowego domownika': 'Prénom du nouveau membre', 'Dane': 'Données',
+    'Wszystkie dane (domownicy, zadania, historia) zostaną skasowane z tego urządzenia.': 'Toutes les données (membres, tâches, historique) seront effacées de cet appareil.',
+    'Usuń wszystkie dane': 'Supprimer toutes les données',
+    // Plan
+    '{title} (czeka na potwierdzenie)': '{title} (en attente de validation)', 'Dodaj zadanie na {date}': 'Ajouter une tâche le {date}', 'Brak zadań': 'Aucune tâche',
+    'Wstecz': 'Retour', 'Dalej': 'Suivant', 'W ciągu tygodnia': 'Dans la semaine', 'bez konkretnego dnia': 'sans jour précis',
+    '{day} {month}, zadań: {n}': '{day} {month}, tâches : {n}', '+ Dodaj zadanie na ten dzień': '+ Ajouter une tâche ce jour-là',
+    'Plan': 'Planning',
+    'Zadania na kolejne dni. Dotknij zadania, żeby je zmienić, albo „+”, żeby dodać nowe.': 'Les tâches des prochains jours. Touche une tâche pour la modifier, ou « + » pour en ajouter.',
+    'Twoje zadania na kolejne dni.': 'Tes tâches des prochains jours.', '7 dni': '7 jours', '30 dni': '30 jours',
+    // komunikaty z serwera
+    'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
+    'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',
+    'Brak dostępu do tego domu': 'Pas d’accès à cette maison', 'Konto dziecka może wybrać tylko profil dziecka': 'Un compte enfant ne peut choisir qu’un profil d’enfant',
+    'Nie ma takiego zadania do przekazania': 'Cette tâche à passer n’existe pas', 'Tylko osoba, która ma zadanie, może je przekazać': 'Seule la personne qui a la tâche peut la passer',
+    'Przekazać można tylko zadania z godziną': 'Seules les tâches avec une heure peuvent être passées', 'Brak dnia przekazania': 'Jour du transfert manquant',
+    'Za późno na przekazanie: zostało mniej niż 30 minut do terminu': 'Trop tard pour passer la tâche : il reste moins de 30 minutes avant l’échéance',
+    'Nie możesz potwierdzić tego zadania': 'Tu ne peux pas valider cette tâche',
+    'Za późno na przejęcie zadania (mniej niż 30 minut do terminu)': 'Trop tard pour reprendre la tâche (moins de 30 minutes avant l’échéance)',
+    'To zadanie zostało już wykonane': 'Cette tâche a déjà été faite',
+    'Utracono dostęp do domu. Dołącz ponownie kodem.': 'Accès à la maison perdu. Rejoins-la de nouveau avec le code.',
+    'Synchronizacja nie jest skonfigurowana': 'La synchronisation n’est pas configurée',
+    'sdk: nie udało się pobrać biblioteki': 'sdk : impossible de télécharger la bibliothèque',
+  };
+
+  function T(pl, vars) {
+    let s = (lang === 'fr' && FR[pl]) || pl;
+    if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+    return s;
+  }
+  function remember() {   // service worker tłumaczy powiadomienia push według tego pliku
+    try {
+      if ('caches' in window) caches.open(CACHE).then((c) => c.put('lang', new Response(lang))).catch(() => {});
+    } catch (e) { /* nic */ }
+  }
+  function set(next) {
+    try { localStorage.setItem(KEY, next); } catch (e) { /* nic */ }
+    lang = next;
+    try {
+      if ('caches' in window) {
+        caches.open(CACHE).then((c) => c.put('lang', new Response(next))).catch(() => {}).finally(() => location.reload());
+        return;
+      }
+    } catch (e) { /* nic */ }
+    location.reload();
+  }
+
+  document.documentElement.lang = lang;
+  document.title = T('Misja: Dom');
+  const navEl = document.getElementById('nav');
+  if (navEl) navEl.setAttribute('aria-label', lang === 'fr' ? 'Navigation principale' : 'Główna nawigacja');
+  remember();
+  return { lang, locale: lang === 'fr' ? 'fr-FR' : 'pl-PL', LANGS, CACHE, T, set };
+})();
+const T = I18N.T;
