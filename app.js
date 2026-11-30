@@ -901,9 +901,18 @@ function renderPatient() {
     taken.length > 0 && h('ul', { class: 'log' }, taken.map((i) => h('li', {}, h('span', {}, '✓ ' + i.t.time + ' · ' + i.t.title), h('time', {}, fmtTime(i.done.ts))))),
     ...foot);
 }
+/* "Anuluj" w pustej, dodatkowej przestrzeni: usuwa ją i wraca do pierwszej. */
+function cancelSpaceButton() {
+  if (Spaces.active === 'main') return null;
+  return h('div', { class: 'sub', style: 'margin-top:16px' },
+    h('button', { class: 'btn ghost small', onclick: () => Spaces.removeActive() }, T('Anuluj i wróć')));
+}
 /* Przełącznik przestrzeni (Dom | Mama: leki) u góry ekranu. */
 function spaceLabel(s) {
-  if (s.kind !== 'care') return T('Dom');
+  if (s.kind !== 'care') {
+    const fam = Spaces.list.filter((x) => x.kind !== 'care');
+    return fam.length > 1 ? `${T('Dom')} ${fam.indexOf(s) + 1}` : T('Dom');   // kilka domów: numerujemy
+  }
   const several = Spaces.list.filter((x) => x.kind === 'care').length > 1;   // przy kilku osobach dopisujemy imię
   return T('Leki bliska osoba') + (several && s.name ? ` (${s.name})` : '');
 }
@@ -917,8 +926,11 @@ function spacesSection() {
   return [h('h2', {}, T('Opieka na odległość')),
     h('p', { class: 'sub' }, T('Opiekujesz się kimś, kto mieszka osobno? Dodaj osobną przestrzeń z lekami tej osoby, z własnymi kodami. Osoby z tego samego domu dodawaj po prostu w Domownikach.')),
     h('div', { class: 'row wrap' },
-      h('button', { class: 'btn ghost', onclick: () => Spaces.add('care') }, T('+ Leki osoby mieszkającej osobno')),
-      h('button', { class: 'btn ghost', onclick: () => Spaces.add('family') }, T('+ Drugi dom rodzinny')))];
+      h('button', { class: 'btn ghost', onclick: () => Spaces.add('care') }, T('+ Leki osoby mieszkającej osobno'))),
+    Spaces.active !== 'main' && h('div', { class: 'row wrap', style: 'margin-top:10px' },
+      h('button', { class: 'btn danger', onclick: () => confirmDelete(
+        T('Ta przestrzeń zniknie z tego telefonu. Dane w chmurze zostają, a dołączyć możesz ponownie kodem.'),
+        () => { Push.disable().catch(() => {}).finally(() => Cloud.leave().finally(() => Spaces.removeActive())); }, T('Tak, usuń przestrzeń')) }, T('Usuń tę przestrzeń z telefonu')))];
 }
 /* Pierwsze uruchomienie przestrzeni "Leki": opiekun i podopieczny. */
 function renderCareSetup() {
@@ -943,8 +955,7 @@ function renderCareSetup() {
     Cloud.configured && h('div', { class: 'sub', style: 'margin-top:24px' },
       T('Opiekun już założył leki dla Ciebie?'), ' ',
       h('button', { class: 'btn ghost small', onclick: joinDialog }, T('Mam kod zaproszenia'))),
-    h('div', { class: 'sub', style: 'margin-top:12px' },
-      h('button', { class: 'btn ghost small', onclick: () => { Spaces.setKind('family'); location.reload(); } }, T('Wolę dom rodzinny'))));
+    cancelSpaceButton());
 }
 
 function nextColor() {
@@ -1045,7 +1056,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-d';
+const APP_VERSION = '2026-11-30-e';
 
 /* Wymusza pobranie najnowszych plików i nowego service workera (przydatne na iPhonie). */
 async function refreshApp() {
@@ -1149,7 +1160,7 @@ function renderSetup() {
     Cloud.configured && h('div', { class: 'sub', style: 'margin-top:24px' },
       T('Ktoś z domowników już założył dom?'), ' ',
       h('button', { class: 'btn ghost small', onclick: joinDialog }, T('Mam kod zaproszenia'))),
-    null);
+    cancelSpaceButton());
 }
 
 function deleteTaskEverywhere(task) {
@@ -1520,7 +1531,7 @@ function renderPlan() {
 
 function renderNav() {
   const items = [['tasks', '✓', T('Dziś')], ['plan', '▦', T('Plan')]];
-  if (isParent()) items.push(['stock', '✚', T('Leki')]);
+  if (isParent()) items.push(['stock', '℞', T('Leki')]);
   if (isParent() && !CARE) items.push(['stats', '◔', T('Podział')]);
   items.push(CARE ? ['home', '⚙', T('Ustawienia')] : ['home', '⌂', T('Dom')]);
   return items.map(([id, icon, label]) =>

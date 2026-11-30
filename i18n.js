@@ -219,6 +219,9 @@ const I18N = (() => {
     '+ Leki osoby mieszkającej osobno': '+ Médicaments d’une personne vivant ailleurs', '+ Drugi dom rodzinny': '+ Deuxième maison familiale',
     'Senior: uproszczony, duży ekran z lekami': 'Senior : écran simplifié et grand avec les médicaments',
     'Leki bliska osoba': 'Médicaments d’un proche',
+    'Ta przestrzeń zniknie z tego telefonu. Dane w chmurze zostają, a dołączyć możesz ponownie kodem.': 'Cet espace disparaîtra de ce téléphone. Les données restent dans le cloud et tu pourras rejoindre à nouveau avec le code.',
+    'Tak, usuń przestrzeń': 'Oui, supprimer l’espace', 'Usuń tę przestrzeń z telefonu': 'Supprimer cet espace du téléphone',
+    'Anuluj i wróć': 'Annuler et revenir',
     // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',

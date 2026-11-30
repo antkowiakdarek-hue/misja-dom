@@ -28,6 +28,14 @@ const Spaces = (() => {
       data.list.push({ id, kind, name: '' });
       data.active = id; save(); location.reload();
     },
+    /* Usuwa aktywną przestrzeń z tego telefonu (pierwszej, "main", nie usuwa) i wraca do niej. */
+    removeActive() {
+      const id = data.active;
+      if (id === 'main') return;
+      ['po-rowno-v1', 'po-rowno-cloud-v1', 'po-rowno-snap-v1'].forEach((b) => { try { localStorage.removeItem(b + '-' + id); } catch (e) { /* nic */ } });
+      data.list = data.list.filter((x) => x.id !== id);
+      data.active = 'main'; save(); location.reload();
+    },
     use(id) { if (id !== data.active && data.list.some((x) => x.id === id)) { data.active = id; save(); location.reload(); } },
   };
 })();
