@@ -258,6 +258,8 @@ const I18N = (() => {
     'Dodaj pozycję…': 'Ajouter un élément…', 'Ilość': 'Quantité', 'Już jest na liście': 'Déjà dans la liste',
     'Odhacz: {name}': 'Cocher : {name}', 'Cofnij odhaczenie: {name}': 'Décocher : {name}', 'Usuń: {name}': 'Supprimer : {name}',
     'Odhaczone: {name}': 'Coché par : {name}', 'od: {name}': 'de : {name}', 'Odhaczone': 'Cochés', 'Dodaj ponownie:': 'Ajouter de nouveau :',
+    'Kto ma widzieć listę': 'Qui voit la liste', 'z: {name}': 'avec : {name}', 'Zmień nazwę lub osobę': 'Renommer ou changer la personne',
+    'Lista z wybraną osobą jest widoczna tylko dla Ciebie i dla niej. Reszta domu, także rodzice, jej nie widzi.': 'Une liste avec une personne n’est visible que par toi et cette personne. Le reste de la maison, parents compris, ne la voit pas.',
     'Usuń odhaczone': 'Supprimer les cochés', 'Zmień nazwę': 'Renommer', 'Usuń listę': 'Supprimer la liste',
     'Usunąć wszystkie odhaczone pozycje z tej listy?': 'Supprimer tous les éléments cochés de cette liste ?',
     'Usunąć listę „{name}” razem ze wszystkimi pozycjami?': 'Supprimer la liste « {name} » avec tous ses éléments ?',

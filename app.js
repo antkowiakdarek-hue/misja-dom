@@ -1277,7 +1277,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-02-s';
+const APP_VERSION = '2026-12-02-t';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1825,20 +1825,38 @@ function renderPlan() {
 const listOf = (id) => (state.lists || []).find((l) => l.id === id) || null;
 const itemsOfList = (id) => (state.listItems || []).filter((i) => i.listId === id);
 const canManageList = (l) => isParent() || (Boolean(meId()) && l.by === meId());
+/* Lista bez wskazanych osób jest dla wszystkich; inaczej widzi ją autor i wskazani (baza ukrywa ją przed resztą, to tylko drugie zabezpieczenie). */
+const listVisible = (l) => !(l.people && l.people.length) || !Cloud.connected || !meId() || l.by === meId() || l.people.includes(meId());
+/* Z kim jest lista: imiona uczestników poza mną, albo pusto dla listy wspólnej. */
+function listWith(l) {
+  if (!(l.people && l.people.length)) return '';
+  return [l.by, ...l.people].filter((id, i, a) => id && id !== meId() && a.indexOf(id) === i).map((id) => (member(id) || { name: '?' }).name).join(', ');
+}
+/* Osoby do wyboru przy liście: domownicy poza mną i poza seniorem z uproszczonym ekranem (on listy nie widzi). */
+const listPeopleChoices = () => state.members.filter((m) => m.id !== meId() && !m.simple);
 function ensureLists() { state.lists = state.lists || []; state.listItems = state.listItems || []; }
 function listForm(list) {
   const input = h('input', { type: 'text', id: 'list-name', maxlength: '80', value: list ? list.name : '', placeholder: T('np. Zakupy'), required: true, autocomplete: 'off' });
+  // wybór osoby jak w zadaniach: dla wszystkich albo z jedną osobą (dostępny tylko po podłączeniu i wyborze swojego profilu)
+  const canPick = Cloud.connected && Boolean(meId()) && (!list || list.by === meId());
+  const cur = list && list.people && list.people.length ? list.people.find((id) => id !== meId()) || '' : '';
+  const who_ = canPick ? h('select', { id: 'list-who' },
+    h('option', { value: '' }, T('Dla wszystkich (wspólne)')),
+    listPeopleChoices().map((m) => h('option', { value: m.id, selected: m.id === cur }, `${m.name} (${roleLabel(m).toLowerCase()})`))) : null;
   openDialog(list ? T('Zmień nazwę listy') : T('Nowa lista'),
     h('form', { onsubmit: (e) => {
       e.preventDefault();
       const name = input.value.trim();
       if (!name) return;
       ensureLists();
-      if (list) list.name = name;
-      else { const l = { id: uid(), name, by: meId() }; state.lists.push(l); openListId = l.id; }
+      const people = who_ && who_.value ? [who_.value] : [];
+      if (list) { list.name = name; if (who_) list.people = people; }
+      else { const l = { id: uid(), name, by: meId(), people }; state.lists.push(l); openListId = l.id; }
       save(); closeDialog(); render(); window.scrollTo(0, 0);
     } },
     h('label', { for: 'list-name' }, T('Nazwa listy')), input,
+    who_ && h('label', { for: 'list-who' }, T('Kto ma widzieć listę')), who_,
+    who_ && h('p', { class: 'sub hint' }, T('Lista z wybraną osobą jest widoczna tylko dla Ciebie i dla niej. Reszta domu, także rodzice, jej nie widzi.')),
     h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz')))));
   input.focus();
 }
@@ -1870,13 +1888,14 @@ function renderListsOverview() {
   return h('section', {},
     h('h1', {}, T('Listy')),
     h('p', { class: 'sub' }, T('Wspólne listy domu, np. zakupy. Każdy domownik może dodawać i odhaczać pozycje.')),
-    !state.lists.length && h('div', { class: 'empty' }, T('Nie ma jeszcze żadnej listy.')),
-    state.lists.map((l) => {
-      const its = itemsOfList(l.id), left = its.filter((i) => !i.done).length;
+    !state.lists.filter(listVisible).length && h('div', { class: 'empty' }, T('Nie ma jeszcze żadnej listy.')),
+    state.lists.filter(listVisible).map((l) => {
+      const its = itemsOfList(l.id), left = its.filter((i) => !i.done).length, withWho = listWith(l);
       return h('div', { class: 'card' },
         h('button', { class: 'body', onclick: () => { openListId = l.id; render(); window.scrollTo(0, 0); } },
           h('div', { class: 'title' }, l.name),
-          h('div', { class: 'meta' }, !its.length ? T('Pusta lista') : left === 0 ? T('Wszystko odhaczone') : T('Zostało: {n}', { n: left }))),
+          h('div', { class: 'meta' }, !its.length ? T('Pusta lista') : left === 0 ? T('Wszystko odhaczone') : T('Zostało: {n}', { n: left }),
+            withWho ? h('span', {}, '🔒 ' + T('z: {name}', { name: withWho })) : null)),
         h('span', { 'aria-hidden': 'true' }, '›'));
     }),
     h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => listForm(null) }, T('+ Nowa lista')));
@@ -1899,7 +1918,8 @@ function renderListView(l) {
   return h('section', {},
     h('button', { class: 'btn ghost small', onclick: () => { openListId = null; render(); } }, '← ' + T('Listy')),
     h('h1', { style: 'margin-top:10px' }, l.name),
-    h('p', { class: 'sub' }, its.length ? T('Zostało: {n}', { n: open.length }) : T('Lista jest pusta. Dodaj pierwszą pozycję.')),
+    h('p', { class: 'sub' }, its.length ? T('Zostało: {n}', { n: open.length }) : T('Lista jest pusta. Dodaj pierwszą pozycję.'),
+      listWith(l) ? ' · 🔒 ' + T('z: {name}', { name: listWith(l) }) : null),
     h('form', { class: 'row li-add', onsubmit: (e) => { e.preventDefault(); addListItem(l, nameIn.value, qtyIn.value); } },
       nameIn, qtyIn, h('button', { type: 'submit', class: 'btn' }, T('Dodaj'))),
     open.map(row),
@@ -1911,13 +1931,13 @@ function renderListView(l) {
       h('div', { class: 'chips' }, again.map((x) => h('button', { type: 'button', class: 'chip small', onclick: () => addListItem(l, x, (done.find((i) => i.text === x) || {}).qty) }, '+ ' + x)))),
     h('div', { class: 'row wrap', style: 'margin-top:18px' },
       done.length > 0 && h('button', { class: 'btn ghost small', onclick: () => clearDoneItems(l) }, T('Usuń odhaczone')),
-      canManageList(l) && h('button', { class: 'btn ghost small', onclick: () => listForm(l) }, T('Zmień nazwę')),
+      canManageList(l) && h('button', { class: 'btn ghost small', onclick: () => listForm(l) }, T('Zmień nazwę lub osobę')),
       canManageList(l) && h('button', { class: 'btn danger small', onclick: () => deleteList(l) }, T('Usuń listę'))));
 }
 function renderLists() {
   ensureLists();
   const l = openListId && listOf(openListId);
-  if (openListId && !l) openListId = null;
+  if (openListId && (!l || !listVisible(l))) openListId = null;
   return l ? renderListView(l) : renderListsOverview();
 }
 

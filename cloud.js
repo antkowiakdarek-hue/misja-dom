@@ -76,8 +76,9 @@ const Cloud = (() => {
     // wspólne listy (np. zakupy); tabele opcjonalne: bez nich reszta aplikacji działa jak dotąd. Lista musi być przed pozycjami (klucz obcy).
     lists: {
       table: 'lists', optional: true,
-      toRow: (o, h, i) => ({ id: o.id, household_id: h, name: o.name, created_by: o.by || null, pos: i }),
-      fromRow: (r) => ({ id: r.id, name: r.name, by: r.created_by || '' }),
+      // people: pusta = lista dla wszystkich; inaczej tylko dla autora i wskazanych domowników (baza ukrywa ją przed resztą)
+      toRow: (o, h, i) => ({ id: o.id, household_id: h, name: o.name, created_by: o.by || null, members: o.people && o.people.length ? o.people : null, pos: i }),
+      fromRow: (r) => ({ id: r.id, name: r.name, by: r.created_by || '', people: r.members || [] }),
     },
     listItems: {
       table: 'list_items', optional: true,
@@ -202,7 +203,7 @@ const Cloud = (() => {
         let { error } = await sb.from(table).upsert(up);
         // baza bez nowych kolumn (jeszcze nie zaktualizowana): zapisz bez nich zamiast psuć synchronizację
         // usuwamy po jednej brakującej kolumnie (z komunikatu błędu), żeby reszta nowych pól nadal się zapisywała
-        const optional = ['skip_dates', 'proposed_by', 'status', 'transfer_of', 'transfer_day', 'med_id', 'end_date', 'created_by', 'simple'];
+        const optional = ['skip_dates', 'proposed_by', 'status', 'transfer_of', 'transfer_day', 'med_id', 'end_date', 'created_by', 'simple'];   // celowo bez 'members': brak tej kolumny ujawniłby prywatną listę, więc lepiej pokazać błąd
         for (let n = 0; n < optional.length && error && /column/i.test(error.message || ''); n++) {
           const col = optional.find((k) => (error.message || '').includes(k) && up.some((r) => k in r));
           if (!col) break;
