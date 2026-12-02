@@ -340,3 +340,11 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .card.li > .btn { flex: none; }
 .row.li-add { margin-bottom: 14px; }
 .row.li-add #li-qty { flex: none; width: 92px; }
+/* lista: zwarte wiersze i przesuwanie (przytrzymaj i przesuń) */
+.card.li { padding: 4px 10px; margin-bottom: 4px; gap: 10px; border-radius: 10px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+.card.li .title { font-size: .95rem; font-weight: 500; line-height: 1.25; }
+.card.li .sm { color: var(--muted); font-size: .7rem; font-weight: 400; margin-left: 8px; white-space: nowrap; }
+.card.li .licheck { width: 26px; height: 26px; font-size: .9rem; border-width: 2px; }
+.card.li .rm { flex: none; width: 34px; height: 34px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 1rem; border-radius: 8px; }
+.card.li.dragging { position: relative; z-index: 5; box-shadow: 0 8px 20px rgba(0,0,0,.28); border-color: var(--primary); }
+.card.li.shift { transition: transform .15s; }

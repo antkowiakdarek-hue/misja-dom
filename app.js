@@ -58,6 +58,7 @@ function load() {
       s.meds = Array.isArray(s.meds) ? s.meds : [];
       s.lists = Array.isArray(s.lists) ? s.lists : [];
       s.listItems = Array.isArray(s.listItems) ? s.listItems : [];
+      s.listItems.forEach((it, i) => { if (typeof it.pos !== 'number') it.pos = i; });
       return s;
     }
   } catch (e) { /* brak danych lub brak dostępu do localStorage */ }
@@ -1277,7 +1278,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-02-v';
+const APP_VERSION = '2026-12-02-w';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1823,7 +1824,7 @@ function renderPlan() {
 /* Lista należy do domu: widzą ją i zmieniają jej pozycje wszyscy domownicy poza seniorem z uproszczonym ekranem.
    Nazwę i usunięcie całej listy zmienia jej autor albo rodzic (pilnuje tego też baza). */
 const listOf = (id) => (state.lists || []).find((l) => l.id === id) || null;
-const itemsOfList = (id) => (state.listItems || []).filter((i) => i.listId === id);
+const itemsOfList = (id) => (state.listItems || []).filter((i) => i.listId === id).sort((a, b) => (a.pos || 0) - (b.pos || 0));
 const canManageList = (l) => isParent() || (Boolean(meId()) && l.by === meId());
 /* Lista bez wskazanych osób jest dla wszystkich; inaczej widzi ją autor i wskazani (baza ukrywa ją przed resztą, to tylko drugie zabezpieczenie). */
 const listVisible = (l) => !(l.people && l.people.length) || !Cloud.connected || !meId() || l.by === meId() || l.people.includes(meId());
@@ -1870,7 +1871,8 @@ function addListItem(list, text, qty) {
   // sama liczba w polu ilości (np. "1" albo "2,5") oznacza sztuki; z jednostką (np. "1 kg") zostaje bez zmian
   const q = String(qty || '').trim();
   const qtyText = /^\d+([.,]\d+)?$/.test(q) ? `${q} ${T('szt.')}` : q;
-  state.listItems.push({ id: uid(), listId: list.id, text, qty: qtyText, done: false, doneBy: '', by: meId() });
+  const last = itemsOfList(list.id).reduce((m, i) => Math.max(m, i.pos || 0), -1);   // nowa pozycja na końcu listy
+  state.listItems.push({ id: uid(), listId: list.id, text, qty: qtyText, done: false, doneBy: '', by: meId(), pos: last + 1 });
   save(); render();
   const el = document.getElementById('li-add');
   if (el) el.focus();   // od razu następna pozycja
@@ -1918,6 +1920,69 @@ function renderListsOverview() {
     }),
     h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => listForm(null, aud) }, T('+ Nowa lista')));
 }
+/* Kolejność pozycji (priorytet): przytrzymaj pozycję i przesuń. Podczas przesuwania nie przerysowujemy ekranu (listDragging). */
+let listDragging = false;
+function reorderListItem(it, newIdx) {
+  const all = itemsOfList(it.listId);
+  const open = all.filter((i) => !i.done), done = all.filter((i) => i.done);
+  const from = open.findIndex((i) => i.id === it.id);
+  if (from < 0) return;
+  open.splice(from, 1);
+  open.splice(Math.max(0, Math.min(newIdx, open.length)), 0, it);
+  [...open, ...done].forEach((x, k) => { x.pos = k; });
+  save();
+}
+function attachReorder(el, it) {
+  let timer = null, sx = 0, sy = 0, drag = null;
+  const clear = () => { clearTimeout(timer); timer = null; };
+  const finish = (commit) => {
+    clear();
+    if (!drag) return;
+    const d = drag; drag = null; listDragging = false;
+    d.rows.forEach((r) => { r.style.transform = ''; r.classList.remove('shift'); });
+    el.classList.remove('dragging');
+    if (commit && d.to !== d.from) reorderListItem(it, d.to);
+    render();
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if ((e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('button')) return;
+    sx = e.clientX; sy = e.clientY;
+    const pid = e.pointerId;
+    clear();
+    timer = setTimeout(() => {
+      timer = null;
+      const rows = [...el.parentNode.children].filter((c) => c.dataset && c.dataset.open === '1');
+      const from = rows.indexOf(el);
+      if (from < 0) return;
+      const rects = rows.map((r) => r.getBoundingClientRect());
+      const step = rows.length > 1 ? Math.abs(rects[1].top - rects[0].top) : rects[0].height;
+      drag = { rows, from, to: from, rects, step, y0: sy };
+      listDragging = true;
+      try { el.setPointerCapture(pid); } catch (err) { /* nic */ }
+      el.classList.add('dragging');
+      rows.forEach((r) => { if (r !== el) r.classList.add('shift'); });
+      if (navigator.vibrate) navigator.vibrate(12);
+    }, 380);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!drag) { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clear(); return; }
+    const dy = e.clientY - drag.y0;
+    el.style.transform = `translateY(${dy}px)`;
+    const mid = drag.rects[drag.from].top + drag.rects[drag.from].height / 2 + dy;
+    let to = 0;
+    drag.rows.forEach((r, j) => { if (j !== drag.from && drag.rects[j].top + drag.rects[j].height / 2 < mid) to++; });
+    drag.to = to;
+    drag.rows.forEach((r, j) => {
+      if (j === drag.from) return;
+      const adj = (j > drag.from && j <= to) ? -drag.step : (j < drag.from && j >= to) ? drag.step : 0;
+      r.style.transform = adj ? `translateY(${adj}px)` : '';
+    });
+  });
+  el.addEventListener('pointerup', () => finish(true));
+  el.addEventListener('pointercancel', () => finish(false));
+  el.addEventListener('touchmove', (e) => { if (drag && e.cancelable) e.preventDefault(); }, { passive: false });   // podczas przesuwania ekran się nie przewija
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 function renderListView(l) {
   const its = itemsOfList(l.id);
   const open = its.filter((i) => !i.done), done = its.filter((i) => i.done);
@@ -1925,12 +1990,14 @@ function renderListView(l) {
   const qtyIn = h('input', { type: 'text', id: 'li-qty', maxlength: '30', placeholder: T('Ilość'), autocomplete: 'off', 'aria-label': T('Ilość') });
   const row = (it) => {
     const doer = member(it.doneBy), adder = member(it.by);
-    return h('div', { class: 'card li' + (it.done ? ' done' : '') },
+    const small = it.done ? (doer ? T('Odhaczone: {name}', { name: doer.name }) : '') : (adder ? T('od: {name}', { name: adder.name }) : '');
+    const el = h('div', { class: 'card li' + (it.done ? ' done' : ''), 'data-open': it.done ? null : '1' },
       h('button', { class: 'licheck', 'aria-pressed': String(it.done), 'aria-label': (it.done ? T('Cofnij odhaczenie: {name}', { name: it.text }) : T('Odhacz: {name}', { name: it.text })), onclick: () => toggleListItem(it) }, it.done ? '✓' : ''),
       h('div', { class: 'body' },
-        h('div', { class: 'title' }, it.text, it.qty ? h('span', { class: 'qty' }, ' · ' + it.qty) : null),
-        (it.done ? doer : adder) ? h('div', { class: 'meta' }, it.done ? T('Odhaczone: {name}', { name: doer.name }) : T('od: {name}', { name: adder.name })) : null),
-      h('button', { class: 'btn ghost small', 'aria-label': T('Usuń: {name}', { name: it.text }), onclick: () => removeListItem(it) }, '✕'));
+        h('div', { class: 'title' }, it.text, it.qty ? h('span', { class: 'qty' }, ' · ' + it.qty) : null, small ? h('span', { class: 'sm' }, small) : null)),
+      h('button', { class: 'rm', 'aria-label': T('Usuń: {name}', { name: it.text }), onclick: () => removeListItem(it) }, '✕'));
+    if (!it.done && open.length > 1) attachReorder(el, it);   // przytrzymaj i przesuń: kolejność (priorytet)
+    return el;
   };
   const again = [...new Set(done.map((i) => i.text))].slice(0, 8);
   return h('section', {},
@@ -1940,6 +2007,7 @@ function renderListView(l) {
       listWith(l) ? ' · 🔒 ' + T('z: {name}', { name: listWith(l) }) : null),
     h('form', { class: 'row li-add', onsubmit: (e) => { e.preventDefault(); addListItem(l, nameIn.value, qtyIn.value); } },
       nameIn, qtyIn, h('button', { type: 'submit', class: 'btn' }, T('Dodaj'))),
+    open.length > 1 && h('p', { class: 'sub hint', style: 'margin:-6px 0 8px;font-size:.78rem' }, T('Przytrzymaj pozycję i przesuń, żeby zmienić kolejność.')),
     open.map(row),
     its.length > 0 && open.length === 0 && h('div', { class: 'empty' }, T('Wszystko odhaczone.')),
     done.length > 0 && h('h2', {}, T('Odhaczone')),
@@ -1977,6 +2045,7 @@ function renderNav() {
 }
 
 function render() {
+  if (listDragging) return;   // trwa przesuwanie pozycji na liście: nie niszcz przesuwanego elementu (po upuszczeniu i tak przerysujemy)
   const app = document.getElementById('app');
   const nav = document.getElementById('nav');
   if (state.members.length === 0) {

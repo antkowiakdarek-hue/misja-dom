@@ -84,9 +84,9 @@ const Cloud = (() => {
       table: 'list_items', optional: true,
       toRow: (o, h, i) => ({
         id: o.id, household_id: h, list_id: o.listId, text: o.text, qty: o.qty || null,
-        done: Boolean(o.done), done_by: o.doneBy || null, added_by: o.by || null, pos: i,
+        done: Boolean(o.done), done_by: o.doneBy || null, added_by: o.by || null, pos: o.pos == null ? i : o.pos,   // kolejność na liście (przesuwanie palcem)
       }),
-      fromRow: (r) => ({ id: r.id, listId: r.list_id, text: r.text, qty: r.qty || '', done: Boolean(r.done), doneBy: r.done_by || '', by: r.added_by || '' }),
+      fromRow: (r) => ({ id: r.id, listId: r.list_id, text: r.text, qty: r.qty || '', done: Boolean(r.done), doneBy: r.done_by || '', by: r.added_by || '', pos: r.pos == null ? 0 : r.pos }),
     },
   };
   const emptyState = () => ({ members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [] });

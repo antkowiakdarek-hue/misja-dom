@@ -258,7 +258,7 @@ const I18N = (() => {
     'Dodaj pozycję…': 'Ajouter un élément…', 'Ilość': 'Quantité', 'Już jest na liście': 'Déjà dans la liste',
     'Odhacz: {name}': 'Cocher : {name}', 'Cofnij odhaczenie: {name}': 'Décocher : {name}', 'Usuń: {name}': 'Supprimer : {name}',
     'Odhaczone: {name}': 'Coché par : {name}', 'od: {name}': 'de : {name}', 'Odhaczone': 'Cochés', 'Dodaj ponownie:': 'Ajouter de nouveau :',
-    'szt.': 'pcs', 'z: {name}': 'avec : {name}', 'Listy: {n}': 'Listes : {n}', 'Brak list': 'Aucune liste', '(ja)': '(moi)',
+    'Przytrzymaj pozycję i przesuń, żeby zmienić kolejność.': 'Maintiens un élément et déplace-le pour changer l’ordre.', 'szt.': 'pcs', 'z: {name}': 'avec : {name}', 'Listy: {n}': 'Listes : {n}', 'Brak list': 'Aucune liste', '(ja)': '(moi)',
     'Lista dla wszystkich domowników.': 'Liste pour tous les membres.', 'Lista tylko dla Ciebie.': 'Liste rien que pour toi.',
     'Lista tylko dla Ciebie i: {name}. Reszta domu, także rodzice, jej nie widzi.': 'Liste rien que pour toi et : {name}. Le reste de la maison, parents compris, ne la voit pas.',
     'Listy tylko dla Ciebie.': 'Listes rien que pour toi.',
