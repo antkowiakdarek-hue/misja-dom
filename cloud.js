@@ -73,11 +73,25 @@ const Cloud = (() => {
         free: (r.free || []).map((f) => ({ from: f.from || '', to: f.to || '' })),
       }),
     },
+    // wspólne listy (np. zakupy); tabele opcjonalne: bez nich reszta aplikacji działa jak dotąd. Lista musi być przed pozycjami (klucz obcy).
+    lists: {
+      table: 'lists', optional: true,
+      toRow: (o, h, i) => ({ id: o.id, household_id: h, name: o.name, created_by: o.by || null, pos: i }),
+      fromRow: (r) => ({ id: r.id, name: r.name, by: r.created_by || '' }),
+    },
+    listItems: {
+      table: 'list_items', optional: true,
+      toRow: (o, h, i) => ({
+        id: o.id, household_id: h, list_id: o.listId, text: o.text, qty: o.qty || null,
+        done: Boolean(o.done), done_by: o.doneBy || null, added_by: o.by || null, pos: i,
+      }),
+      fromRow: (r) => ({ id: r.id, listId: r.list_id, text: r.text, qty: r.qty || '', done: Boolean(r.done), doneBy: r.done_by || '', by: r.added_by || '' }),
+    },
   };
-  const emptyState = () => ({ members: [], tasks: [], log: [], school: [], meds: [] });
+  const emptyState = () => ({ members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [] });
   const canon = (c, o) => JSON.stringify(c.fromRow(c.toRow(o, '', 0)));
-  let schoolDown = false;   // true, gdy w bazie nie ma jeszcze tabeli planów lekcji
-  const missingTable = (e) => Boolean(e) && /school_plans/.test(e.message || '') && /(schema cache|does not exist|relation|Could not find)/i.test(e.message || '');
+  const down = new Set();   // opcjonalne tabele, których jeszcze nie ma w bazie (plany lekcji, listy)
+  const missingTable = (e, table) => Boolean(e) && (e.message || '').includes(table) && /(schema cache|does not exist|relation|Could not find)/i.test(e.message || '');
   function snapOf(st) {
     const s = {};
     for (const [n, c] of Object.entries(COLS)) { s[n] = {}; for (const o of (st[n] || [])) s[n][o.id] = canon(c, o); }
@@ -152,7 +166,9 @@ const Cloud = (() => {
       const isChild = api.role === 'child';
       const table = c.table || name;
       if (isChild && name === 'members') continue;   // dziecko nie zmienia domowników
-      if (name === 'school' && (schoolDown || !isChild || isCareHome())) continue;   // plan lekcji wysyła tylko dziecko (rodzic ma wgląd)
+      if (c.optional && down.has(table)) continue;   // tabeli jeszcze nie ma w bazie
+      if (name === 'school' && (!isChild || isCareHome())) continue;   // plan lekcji wysyła tylko dziecko (rodzic ma wgląd)
+      if ((name === 'lists' || name === 'listItems') && isCareHome()) continue;   // listy tylko w domu rodzinnym
       if (name === 'meds' && isChild) continue;   // leki zmienia tylko rodzic/opiekun
       const snap = snapshot[name] || {};
       const all = new Map((state[name] || []).map((o, i) => [o.id, { o, i }]));
@@ -193,7 +209,7 @@ const Cloud = (() => {
           up.forEach((r) => { delete r[col]; });
           ({ error } = await sb.from(table).upsert(up));
         }
-        if (error && c.optional && missingTable(error)) { schoolDown = true; continue; }   // brak tabeli planów lekcji w bazie
+        if (error && c.optional && missingTable(error, table)) { down.add(table); continue; }   // brak tabeli w bazie (jeszcze bez poprawki SQL)
         if (error) throw error;
       }
       for (const id of accepts) {
@@ -223,8 +239,20 @@ const Cloud = (() => {
     let school = (state.school || []).slice();
     if (!isCareHome()) {
       const sc = await sb.from('school_plans').select('*').eq('household_id', hid);
-      if (sc.error) { if (missingTable(sc.error)) schoolDown = true; else throw sc.error; }
+      if (sc.error) { if (missingTable(sc.error, 'school_plans')) down.add('school_plans'); else throw sc.error; }
       else school = sc.data.map(COLS.school.fromRow);
+    }
+    // listy: gdy tabel jeszcze nie ma, zachowaj lokalne i nie przerywaj synchronizacji
+    let lists = (state.lists || []).slice(), listItems = (state.listItems || []).slice();
+    if (!isCareHome()) {
+      const [la, li] = await Promise.all([
+        sb.from('lists').select('*').eq('household_id', hid).order('pos').order('id'),
+        sb.from('list_items').select('*').eq('household_id', hid).order('pos').order('id'),
+      ]);
+      const le = la.error || li.error;
+      if (le) {
+        if (missingTable(le, 'lists') || missingTable(le, 'list_items')) { down.add('lists'); down.add('list_items'); } else throw le;
+      } else { lists = la.data.map(COLS.lists.fromRow); listItems = li.data.map(COLS.listItems.fromRow); }
     }
     const md = await sb.from('meds').select('*').eq('household_id', hid).order('pos').order('id');
     if (md.error) throw md.error;
@@ -235,13 +263,15 @@ const Cloud = (() => {
       log: l.data.map(COLS.log.fromRow).sort((a, b) => a.ts - b.ts),
       school,
       meds,
+      lists,
+      listItems,
     };
   }
 
   async function doSync() {
     if (!meta.householdId) return;
     setStatus(navigator.onLine ? 'syncing' : 'offline');
-    schoolDown = false;   // sprawdź ponownie, czy tabela planów lekcji już istnieje
+    down.clear();   // sprawdź ponownie, czy opcjonalne tabele (plany lekcji, listy) już istnieją
     try {
       await ensureClient();
       await checkAccess();
@@ -282,8 +312,10 @@ const Cloud = (() => {
     ch.subscribe();
     channel = ch;
     try {
-      const sch = sb.channel('po-rowno-school');
-      sch.on('postgres_changes', { event: '*', schema: 'public', table: 'school_plans' }, () => scheduleSync(250));
+      const sch = sb.channel('po-rowno-optional');
+      for (const c of Object.values(COLS)) {
+        if (c.optional) sch.on('postgres_changes', { event: '*', schema: 'public', table: c.table }, () => scheduleSync(250));
+      }
       sch.subscribe();
       channel2 = sch;
     } catch (e) { channel2 = null; }

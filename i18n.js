@@ -249,6 +249,18 @@ const I18N = (() => {
     '+ Dodaj osobę spoza domu': '+ Ajouter une personne hors de la maison',
     'Każda osoba spoza domu ma własny kod zaproszenia i widzi tylko swoje leki.': 'Chaque personne hors de la maison a son propre code d’invitation et ne voit que ses médicaments.',
     'Ustawienia osoby': 'Réglages de la personne',
+    // wspólne listy
+    'Listy': 'Listes', 'Nowa lista': 'Nouvelle liste', 'Zmień nazwę listy': 'Renommer la liste', 'Nazwa listy': 'Nom de la liste',
+    'np. Zakupy': 'p. ex. Courses', '+ Nowa lista': '+ Nouvelle liste', 'Nie ma jeszcze żadnej listy.': 'Aucune liste pour le moment.',
+    'Wspólne listy domu, np. zakupy. Każdy domownik może dodawać i odhaczać pozycje.': 'Listes communes de la maison, par ex. les courses. Chaque membre peut ajouter et cocher des éléments.',
+    'Pusta lista': 'Liste vide', 'Wszystko odhaczone': 'Tout est coché', 'Wszystko odhaczone.': 'Tout est coché.',
+    'Lista jest pusta. Dodaj pierwszą pozycję.': 'La liste est vide. Ajoute un premier élément.',
+    'Dodaj pozycję…': 'Ajouter un élément…', 'Ilość': 'Quantité', 'Już jest na liście': 'Déjà dans la liste',
+    'Odhacz: {name}': 'Cocher : {name}', 'Cofnij odhaczenie: {name}': 'Décocher : {name}', 'Usuń: {name}': 'Supprimer : {name}',
+    'Odhaczone: {name}': 'Coché par : {name}', 'od: {name}': 'de : {name}', 'Odhaczone': 'Cochés', 'Dodaj ponownie:': 'Ajouter de nouveau :',
+    'Usuń odhaczone': 'Supprimer les cochés', 'Zmień nazwę': 'Renommer', 'Usuń listę': 'Supprimer la liste',
+    'Usunąć wszystkie odhaczone pozycje z tej listy?': 'Supprimer tous les éléments cochés de cette liste ?',
+    'Usunąć listę „{name}” razem ze wszystkimi pozycjami?': 'Supprimer la liste « {name} » avec tous ses éléments ?',
     // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',

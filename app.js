@@ -37,7 +37,10 @@ let planAnchor = new Date(new Date().setHours(0, 0, 0, 0));   // pierwszy dzień
 let planDay = new Date(new Date().setHours(0, 0, 0, 0));      // wybrany dzień w widoku 30 dni
 let draftPeople = [];
 let draftSample = true;
-let medsMode = (() => { try { return localStorage.getItem('po-rowno-mode') === 'meds'; } catch (e) { return false; } })();   // zakładka "Leki: bliska osoba"
+const savedMode = (() => { try { return localStorage.getItem('po-rowno-mode'); } catch (e) { return ''; } })();
+let medsMode = savedMode === 'meds';    // zakładka u góry "Leki: bliska osoba"
+let listsMode = savedMode === 'lists';  // zakładka u góry "Listy" (wspólne listy, np. zakupy)
+let openListId = null;                  // otwarta lista (null = przegląd list)
 
 function load() {
   try {
@@ -53,10 +56,12 @@ function load() {
       });
       s.school = Array.isArray(s.school) ? s.school : [];
       s.meds = Array.isArray(s.meds) ? s.meds : [];
+      s.lists = Array.isArray(s.lists) ? s.lists : [];
+      s.listItems = Array.isArray(s.listItems) ? s.listItems : [];
       return s;
     }
   } catch (e) { /* brak danych lub brak dostępu do localStorage */ }
-  return { members: [], tasks: [], log: [], school: [], meds: [] };
+  return { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [] };
 }
 function saveLocal() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* tryb prywatny */ }
@@ -1107,23 +1112,26 @@ function cancelSpaceButton() {
     h('button', { class: 'btn ghost small', onclick: () => Spaces.removeActive() }, T('Anuluj i wróć')));
 }
 /* Przełącznik przestrzeni (Dom | Mama: leki) u góry ekranu. */
-function setMedsMode(on) {
-  medsMode = on;
-  try { if (on) localStorage.setItem('po-rowno-mode', 'meds'); else localStorage.removeItem('po-rowno-mode'); } catch (e) { /* nic */ }
+function setMode(m) {   // m: '' (dom), 'meds' albo 'lists'
+  medsMode = m === 'meds'; listsMode = m === 'lists';
+  try { if (m) localStorage.setItem('po-rowno-mode', m); else localStorage.removeItem('po-rowno-mode'); } catch (e) { /* nic */ }
 }
+const setMedsMode = (on) => setMode(on ? 'meds' : '');
 /* Zakładki u góry: "Dom" (cały dom) i "Leki: bliska osoba" (leki wszystkich osób z tego samego domu, z podziałem na osoby).
    Dawne, osobne przestrzenie z lekami (jeśli ktoś je założył) zostają jako dodatkowe zakładki. */
 function spaceSwitcher() {
   if (Cloud.connected && !isParent()) return null;   // dzieci i seniorzy nie widzą przełącznika
   const fam = Spaces.list.filter((x) => x.kind !== 'care');
   const onFamily = Spaces.kind !== 'care';
-  const toFamily = (id, mode) => { setMedsMode(mode); if (id === Spaces.active) render(); else Spaces.use(id); };
+  const toFamily = (id, mode) => { setMode(mode); if (id === Spaces.active) render(); else Spaces.use(id); };
   const first = (fam.find((x) => x.id === Spaces.active) || fam[0]).id;
   return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Przestrzeń') },
-    fam.map((s, i) => h('button', { 'aria-pressed': String(onFamily && s.id === Spaces.active && !medsMode), onclick: () => toFamily(s.id, false) },
+    fam.map((s, i) => h('button', { 'aria-pressed': String(onFamily && s.id === Spaces.active && !medsMode && !listsMode), onclick: () => toFamily(s.id, '') },
       fam.length > 1 ? `${T('Dom')} ${i + 1}` : T('Dom'))),
+    // wspólne listy (zakupy itp.) domu
+    h('button', { 'aria-pressed': String(onFamily && listsMode), onclick: () => toFamily(first, 'lists') }, T('Listy')),
     // jedna zakładka na leki: domownicy i osoby spoza domu (te mają własne przestrzenie, do których wchodzi się z tej zakładki)
-    h('button', { 'aria-pressed': String(!onFamily || medsMode), onclick: () => toFamily(first, true) }, T('Leki')));
+    h('button', { 'aria-pressed': String(!onFamily || medsMode), onclick: () => toFamily(first, 'meds') }, T('Leki')));
 }
 function spacesSection() {
   if (!isParent() || Spaces.active === 'main') return null;
@@ -1269,7 +1277,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-02-r';
+const APP_VERSION = '2026-12-02-s';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1711,7 +1719,7 @@ function renderHome() {
     parent && h('h2', {}, T('Dane')),
     parent && h('button', { class: 'btn danger', onclick: () => confirmDelete(
       T('Wszystkie dane (domownicy, zadania, historia) zostaną skasowane z tego urządzenia.'), () => {
-        state = { members: [], tasks: [], log: [], school: [], meds: [] }; save(); tab = 'tasks'; render();
+        state = { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [] }; save(); tab = 'tasks'; render();
       }) }, T('Usuń wszystkie dane')),
     infoSection());
 }
@@ -1811,17 +1819,120 @@ function renderPlan() {
     planMode === 'week' ? weekView() : monthView());
 }
 
+/* ---------- wspólne listy (np. zakupy) ---------- */
+/* Lista należy do domu: widzą ją i zmieniają jej pozycje wszyscy domownicy poza seniorem z uproszczonym ekranem.
+   Nazwę i usunięcie całej listy zmienia jej autor albo rodzic (pilnuje tego też baza). */
+const listOf = (id) => (state.lists || []).find((l) => l.id === id) || null;
+const itemsOfList = (id) => (state.listItems || []).filter((i) => i.listId === id);
+const canManageList = (l) => isParent() || (Boolean(meId()) && l.by === meId());
+function ensureLists() { state.lists = state.lists || []; state.listItems = state.listItems || []; }
+function listForm(list) {
+  const input = h('input', { type: 'text', id: 'list-name', maxlength: '80', value: list ? list.name : '', placeholder: T('np. Zakupy'), required: true, autocomplete: 'off' });
+  openDialog(list ? T('Zmień nazwę listy') : T('Nowa lista'),
+    h('form', { onsubmit: (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) return;
+      ensureLists();
+      if (list) list.name = name;
+      else { const l = { id: uid(), name, by: meId() }; state.lists.push(l); openListId = l.id; }
+      save(); closeDialog(); render(); window.scrollTo(0, 0);
+    } },
+    h('label', { for: 'list-name' }, T('Nazwa listy')), input,
+    h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz')))));
+  input.focus();
+}
+function addListItem(list, text, qty) {
+  text = String(text || '').trim();
+  if (!text) return;
+  ensureLists();
+  if (itemsOfList(list.id).some((i) => !i.done && i.text.toLowerCase() === text.toLowerCase())) return notice(T('Już jest na liście'), text);
+  state.listItems.push({ id: uid(), listId: list.id, text, qty: String(qty || '').trim(), done: false, doneBy: '', by: meId() });
+  save(); render();
+  const el = document.getElementById('li-add');
+  if (el) el.focus();   // od razu następna pozycja
+}
+function toggleListItem(it) { it.done = !it.done; it.doneBy = it.done ? meId() : ''; save(); render(); }
+function removeListItem(it) { state.listItems = state.listItems.filter((x) => x.id !== it.id); save(); render(); }
+function clearDoneItems(list) {
+  confirmDelete(T('Usunąć wszystkie odhaczone pozycje z tej listy?'), () => {
+    state.listItems = state.listItems.filter((x) => !(x.listId === list.id && x.done)); save(); render();
+  });
+}
+function deleteList(list) {
+  confirmDelete(T('Usunąć listę „{name}” razem ze wszystkimi pozycjami?', { name: list.name }), () => {
+    state.listItems = state.listItems.filter((x) => x.listId !== list.id);
+    state.lists = state.lists.filter((x) => x.id !== list.id);
+    openListId = null; save(); render();
+  });
+}
+function renderListsOverview() {
+  return h('section', {},
+    h('h1', {}, T('Listy')),
+    h('p', { class: 'sub' }, T('Wspólne listy domu, np. zakupy. Każdy domownik może dodawać i odhaczać pozycje.')),
+    !state.lists.length && h('div', { class: 'empty' }, T('Nie ma jeszcze żadnej listy.')),
+    state.lists.map((l) => {
+      const its = itemsOfList(l.id), left = its.filter((i) => !i.done).length;
+      return h('div', { class: 'card' },
+        h('button', { class: 'body', onclick: () => { openListId = l.id; render(); window.scrollTo(0, 0); } },
+          h('div', { class: 'title' }, l.name),
+          h('div', { class: 'meta' }, !its.length ? T('Pusta lista') : left === 0 ? T('Wszystko odhaczone') : T('Zostało: {n}', { n: left }))),
+        h('span', { 'aria-hidden': 'true' }, '›'));
+    }),
+    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => listForm(null) }, T('+ Nowa lista')));
+}
+function renderListView(l) {
+  const its = itemsOfList(l.id);
+  const open = its.filter((i) => !i.done), done = its.filter((i) => i.done);
+  const nameIn = h('input', { type: 'text', id: 'li-add', maxlength: '200', placeholder: T('Dodaj pozycję…'), autocomplete: 'off', enterkeyhint: 'done', 'aria-label': T('Dodaj pozycję…') });
+  const qtyIn = h('input', { type: 'text', id: 'li-qty', maxlength: '30', placeholder: T('Ilość'), autocomplete: 'off', 'aria-label': T('Ilość') });
+  const row = (it) => {
+    const doer = member(it.doneBy), adder = member(it.by);
+    return h('div', { class: 'card li' + (it.done ? ' done' : '') },
+      h('button', { class: 'licheck', 'aria-pressed': String(it.done), 'aria-label': (it.done ? T('Cofnij odhaczenie: {name}', { name: it.text }) : T('Odhacz: {name}', { name: it.text })), onclick: () => toggleListItem(it) }, it.done ? '✓' : ''),
+      h('div', { class: 'body' },
+        h('div', { class: 'title' }, it.text, it.qty ? h('span', { class: 'qty' }, ' · ' + it.qty) : null),
+        (it.done ? doer : adder) ? h('div', { class: 'meta' }, it.done ? T('Odhaczone: {name}', { name: doer.name }) : T('od: {name}', { name: adder.name })) : null),
+      h('button', { class: 'btn ghost small', 'aria-label': T('Usuń: {name}', { name: it.text }), onclick: () => removeListItem(it) }, '✕'));
+  };
+  const again = [...new Set(done.map((i) => i.text))].slice(0, 8);
+  return h('section', {},
+    h('button', { class: 'btn ghost small', onclick: () => { openListId = null; render(); } }, '← ' + T('Listy')),
+    h('h1', { style: 'margin-top:10px' }, l.name),
+    h('p', { class: 'sub' }, its.length ? T('Zostało: {n}', { n: open.length }) : T('Lista jest pusta. Dodaj pierwszą pozycję.')),
+    h('form', { class: 'row li-add', onsubmit: (e) => { e.preventDefault(); addListItem(l, nameIn.value, qtyIn.value); } },
+      nameIn, qtyIn, h('button', { type: 'submit', class: 'btn' }, T('Dodaj'))),
+    open.map(row),
+    its.length > 0 && open.length === 0 && h('div', { class: 'empty' }, T('Wszystko odhaczone.')),
+    done.length > 0 && h('h2', {}, T('Odhaczone')),
+    done.map(row),
+    again.length > 0 && h('div', {},
+      h('p', { class: 'sub', style: 'margin:14px 0 6px' }, T('Dodaj ponownie:')),
+      h('div', { class: 'chips' }, again.map((x) => h('button', { type: 'button', class: 'chip small', onclick: () => addListItem(l, x, (done.find((i) => i.text === x) || {}).qty) }, '+ ' + x)))),
+    h('div', { class: 'row wrap', style: 'margin-top:18px' },
+      done.length > 0 && h('button', { class: 'btn ghost small', onclick: () => clearDoneItems(l) }, T('Usuń odhaczone')),
+      canManageList(l) && h('button', { class: 'btn ghost small', onclick: () => listForm(l) }, T('Zmień nazwę')),
+      canManageList(l) && h('button', { class: 'btn danger small', onclick: () => deleteList(l) }, T('Usuń listę'))));
+}
+function renderLists() {
+  ensureLists();
+  const l = openListId && listOf(openListId);
+  if (openListId && !l) openListId = null;
+  return l ? renderListView(l) : renderListsOverview();
+}
+
 function renderNav() {
   const items = [['tasks', '✓', T('Dziś')], ['plan', '▦', T('Plan')]];
   if (CARE) items.push(['stock', '℞', T('Leki')]);   // w przestrzeni osoby spoza domu: jej własne leki
   else if (isParent()) items.push(['meds', '℞', T('Leki')]);   // w domu: zakładka "Leki: bliska osoba" (to samo co przełącznik u góry)
+  else if (!isParent()) items.push(['lists', '☰', T('Listy')]);   // dziecko nie ma przełącznika u góry, więc listy ma na dolnej listwie
   if (isParent() && !CARE) items.push(['stats', '◔', T('Podział')]);
   items.push(CARE ? ['home', '⚙', T('Ustawienia')] : ['home', '⌂', T('Dom')]);
   return items.map(([id, icon, label]) => {
-    const current = id === 'meds' ? medsMode : (!medsMode && tab === id);
+    const current = id === 'meds' ? medsMode : (!medsMode && !listsMode && tab === id);
     return h('button', { 'aria-current': current ? 'page' : null, onclick: () => {
-      if (id === 'meds') setMedsMode(true);
-      else { if (medsMode) setMedsMode(false); tab = id; }
+      if (id === 'meds') setMode('meds');
+      else { if (medsMode || listsMode) setMode(''); tab = id; if (id === 'lists') openListId = null; }
       render(); window.scrollTo(0, 0);
     } }, h('span', { 'aria-hidden': 'true' }, icon), label);
   });
@@ -1847,9 +1958,15 @@ function render() {
     nav.replaceChildren(...renderNav());
     return;
   }
-  if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && (!isParent() || !CARE))) tab = 'tasks';
+  if (listsMode && isParent() && !CARE) {   // zakładka u góry "Listy": wspólne listy domu, dolna listwa zostaje
+    app.replaceChildren(...[spaceSwitcher(), renderLists()].filter(Boolean));
+    nav.hidden = false;
+    nav.replaceChildren(...renderNav());
+    return;
+  }
+  if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && (!isParent() || !CARE)) || (tab === 'lists' && (CARE || isParent()))) tab = 'tasks';
   nav.hidden = false;
-  const view = tab === 'stats' ? renderStats() : tab === 'stock' ? renderStock() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks();
+  const view = tab === 'lists' ? renderLists() : tab === 'stats' ? renderStats() : tab === 'stock' ? renderStock() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks();
   app.replaceChildren(...[spaceSwitcher(), view].filter(Boolean));
   nav.replaceChildren(...renderNav());
 }

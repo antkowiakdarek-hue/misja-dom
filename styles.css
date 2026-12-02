@@ -332,3 +332,11 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .row input { flex: 1; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 14px 0; }
 .check input { width: 20px; height: 20px; }
+
+/* wspólne listy (zakupy itp.) */
+.licheck { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--primary); background: transparent; color: #fff; font-size: 1.2rem; font-weight: 700; padding: 0; line-height: 1; }
+.licheck[aria-pressed="true"] { background: var(--primary); }
+.card.li .qty { color: var(--muted); font-weight: 400; }
+.card.li > .btn { flex: none; }
+.row.li-add { margin-bottom: 14px; }
+.row.li-add #li-qty { flex: none; width: 92px; }
