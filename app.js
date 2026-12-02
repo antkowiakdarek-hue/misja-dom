@@ -918,10 +918,10 @@ function personChips() {
 }
 /* Mały filtr osoby w kolorach domowników (Plan, Leki w przestrzeni opiekuna). */
 function personTiles(people) {
-  const tile = (id, name, color) => tileBtn({ name, color, pressed: (filterMember || null) === id, onclick: () => { filterMember = id; render(); } });
-  return h('div', { class: 'tiles compact', role: 'group', 'aria-label': T('Filtr osoby') },
-    tile(null, T('Wszyscy'), themeColor()),
-    people.map((m) => tile(m.id, m.name, m.color)));
+  const av = (id, name, color, label) => avatarBtn({ name, color, label, pressed: (filterMember || null) === id, onclick: () => { filterMember = id; render(); } });
+  return h('div', { class: 'avs', role: 'group', 'aria-label': T('Filtr osoby') },
+    av(null, T('Wszyscy'), themeColor(), T('Wsz.')),
+    people.map((m) => av(m.id, m.name, m.color, initialOf(m.name))));
 }
 function renderStock() {
   const meds = (state.meds || []).filter((m) => !filterMember || medPatientId(m) === filterMember);
@@ -1036,12 +1036,12 @@ function renderMedsMode() {
   filterMember = fm;
   const inside = medPeople();
   const outside = outsidePeople();
-  const medTile = (val, name, color, list) => { const x = tileInfo(list); return tileBtn({ name, color, bad: x.bad, warn: x.warn, pressed: (medsFilter || null) === val,
-    sub: x.total === 0 ? T('Brak leków na dziś') : x.left === 0 ? T('Wszystko wzięte') : T('Zostało: {n}', { n: x.left }), onclick: () => { medsFilter = val; render(); } }); };
-  const chips = (inside.length + outside.length) > 1 ? h('div', { class: 'tiles', role: 'group', 'aria-label': T('Filtr osoby') },
-    medTile(null, T('Wszyscy'), themeColor(), [...today, ...outside.flatMap((p) => p.rows)]),
-    inside.map((m) => medTile(m.id, m.name, m.color, today.filter((i) => i.t.assignee === m.id))),
-    outside.map((p) => medTile(p.val, p.member.name, p.member.color, p.rows))) : null;
+  const medTile = (val, name, color, list, label) => { const x = tileInfo(list); return avatarBtn({ name, color, label, count: x.left, bad: x.bad, pressed: (medsFilter || null) === val,
+    aria: T('{name}: zostało {n}', { name, n: x.left }), onclick: () => { medsFilter = val; render(); } }); };
+  const chips = (inside.length + outside.length) > 1 ? h('div', { class: 'avs', role: 'group', 'aria-label': T('Filtr osoby') },
+    medTile(null, T('Wszyscy'), themeColor(), [...today, ...outside.flatMap((p) => p.rows)], T('Wsz.')),
+    inside.map((m) => medTile(m.id, m.name, m.color, today.filter((i) => i.t.assignee === m.id), initialOf(m.name))),
+    outside.map((p) => medTile(p.val, p.member.name, p.member.color, p.rows, initialOf(p.member.name)))) : null;
   const showIn = inside.filter((m) => !medsFilter || medsFilter === m.id);
   const showOut = outside.filter((p) => !medsFilter || medsFilter === p.val);
   const total = today.length + outside.reduce((n, p) => n + p.rows.length, 0);
@@ -1280,7 +1280,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-02-y';
+const APP_VERSION = '2026-12-02-z';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1616,18 +1616,24 @@ function memberTiles(allItems) {
     state.members.map((m) => tile(m.id, m.name, m.color, tileInfo(allItems.filter((i) => i.t.assignee === m.id)))));
 }
 
-/* Rząd awatarów (zamiast dużych kafelków): kółko w kolorze osoby, pod spodem imię; plakietka = ile zostało. */
-function memberAvatars(allItems) {
-  const av = (id, name, color, label, x) => h('button', {
+const initialOf = (name) => (String(name || '?').trim().charAt(0) || '?').toUpperCase();
+/* Jeden awatar filtra: kółko w kolorze osoby, pod spodem imię; plakietka (count) = ile zostało. */
+function avatarBtn({ name, color, label, count, bad, pressed, onclick, aria }) {
+  return h('button', {
     class: 'av', type: 'button', style: `--c:${color};--tc:${inkOn(color)}`,
-    'aria-pressed': String((filterMember || null) === id),
-    'aria-label': T('{name}: zostało {n}', { name, n: x.left }),
-    onclick: () => { filterMember = id; render(); },
-  }, h('span', { class: 'disc' }, label, x.left > 0 && h('i', { class: 'cnt' + (x.bad ? ' bad' : '') }, x.left)),
+    'aria-pressed': String(Boolean(pressed)), 'aria-label': aria || name, onclick,
+  }, h('span', { class: 'disc' }, label, count > 0 && h('i', { class: 'cnt' + (bad ? ' bad' : '') }, count)),
   h('small', {}, name));
+}
+/* Małe kółko z inicjałem przy osobie (Podział, Domownicy). */
+const personDisc = (m) => h('span', { class: 'disc sm', style: `--c:${m.color};--tc:${inkOn(m.color)}`, 'aria-hidden': 'true' }, initialOf(m.name));
+/* Rząd awatarów na ekranie Dziś. */
+function memberAvatars(allItems) {
+  const av = (id, name, color, label, x) => avatarBtn({ name, color, label, count: x.left, bad: x.bad, pressed: (filterMember || null) === id,
+    aria: T('{name}: zostało {n}', { name, n: x.left }), onclick: () => { filterMember = id; render(); } });
   return h('div', { class: 'avs', role: 'group', 'aria-label': T('Filtr osoby') },
     av(null, T('Wszyscy'), themeColor(), T('Wsz.'), tileInfo(allItems)),
-    state.members.map((m) => av(m.id, m.name, m.color, (m.name || '?').trim().charAt(0).toUpperCase(), tileInfo(allItems.filter((i) => i.t.assignee === m.id)))));
+    state.members.map((m) => av(m.id, m.name, m.color, initialOf(m.name), tileInfo(allItems.filter((i) => i.t.assignee === m.id)))));
 }
 /* Karta dnia: pierścień postępu i jedno zdanie o tym, ile jeszcze zostało. */
 function heroCard(done, total, todo, names) {
@@ -1716,8 +1722,10 @@ function renderStats() {
     h('div', { class: 'seg', role: 'group' },
       h('button', { 'aria-pressed': String(range === 'week'), onclick: () => { range = 'week'; render(); } }, T('Ten tydzień')),
       h('button', { 'aria-pressed': String(range === 'month'), onclick: () => { range = 'month'; render(); } }, T('Ostatnie 2 tygodnie'))),
-    h('div', { class: 'tiles' }, rows.map(({ m, p, pct }) =>
-      tileBtn({ name: m.name, color: m.color, sub: T('{p} pkt · {pct}%', { p, pct }), bar: (p / max) * 100 }))),
+    h('div', { class: 'pcards' }, rows.map(({ m, p, pct }) =>
+      h('div', { class: 'pcard', style: `--c:${m.color}` }, personDisc(m),
+        h('div', { class: 'pc-body' }, h('b', {}, m.name), h('small', {}, T('{p} pkt · {pct}%', { p, pct })),
+          h('span', { class: 'pbar' }, h('i', { style: `width:${Math.max(0, Math.min(100, (p / max) * 100))}%` })))))),
     h('div', { class: 'note' }, note),
     recent.length > 0 && h('h2', {}, T('Ostatnio zrobione')),
     recent.length > 0 && h('ul', { class: 'log' }, recent.map((l) => {
@@ -1737,8 +1745,9 @@ function renderHome() {
     pushSection(),
     CARE ? null : schoolSection(),
     parent && h('h2', {}, CARE ? T('Osoby') : T('Domownicy')),
-    parent && h('div', { class: 'tiles' }, state.members.map((m) =>
-      tileBtn({ name: m.name, color: m.color, sub: roleLabel(m) + ' · ' + T('Edytuj'), onclick: () => memberForm(m) }))),
+    parent && h('div', { class: 'pcards' }, state.members.map((m) =>
+      h('button', { class: 'pcard', type: 'button', style: `--c:${m.color}`, onclick: () => memberForm(m) }, personDisc(m),
+        h('div', { class: 'pc-body' }, h('b', {}, m.name), h('small', {}, roleLabel(m) + ' · ' + T('Edytuj')))))),
     parent && state.members.length < COLORS.length && h('form', {
       onsubmit: (e) => {
         e.preventDefault();
@@ -1931,7 +1940,8 @@ function renderListsOverview() {
   if (!tiled || (listsFilter && !people.some((m) => m.id === listsFilter))) listsFilter = '';
   const mine = state.lists.filter(listVisible);
   const countFor = (aud) => mine.filter((l) => listAudience(l) === aud).length;
-  const tile = (id, name, color) => { const n = countFor(id); return tileBtn({ name: id && id === meId() ? `${name} ${T('(ja)')}` : name, color, sub: n ? T('Listy: {n}', { n }) : T('Brak list'), pressed: listsFilter === id, onclick: () => { listsFilter = id; render(); } }); };
+  const tile = (id, name, color, label) => { const n = countFor(id); return avatarBtn({ name: id && id === meId() ? `${name} ${T('(ja)')}` : name, color, label, count: n,
+    aria: `${name}: ${n ? T('Listy: {n}', { n }) : T('Brak list')}`, pressed: listsFilter === id, onclick: () => { listsFilter = id; render(); } }); };
   const shown = tiled ? mine.filter((l) => listAudience(l) === listsFilter) : mine;
   const aud = tiled ? listsFilter : '';
   const who_ = aud ? member(aud) : null;
@@ -1940,9 +1950,9 @@ function renderListsOverview() {
     h('p', { class: 'sub' }, !aud ? T('Wspólne listy domu, np. zakupy. Każdy domownik może dodawać i odhaczać pozycje.')
       : aud === meId() ? T('Listy tylko dla Ciebie.')
         : T('Listy tylko dla Ciebie i: {name}. Reszta domu, także rodzice, ich nie widzi.', { name: who_ ? who_.name : '?' })),
-    tiled && h('div', { class: 'tiles', role: 'group', 'aria-label': T('Filtr osoby') },
-      tile('', T('Wszyscy'), themeColor()),
-      people.map((m) => tile(m.id, m.name, m.color))),
+    tiled && h('div', { class: 'avs', role: 'group', 'aria-label': T('Filtr osoby') },
+      tile('', T('Wszyscy'), themeColor(), T('Wsz.')),
+      people.map((m) => tile(m.id, m.name, m.color, initialOf(m.name)))),
     !shown.length && h('div', { class: 'empty' }, T('Nie ma jeszcze żadnej listy.')),
     shown.map((l) => {
       const its = itemsOfList(l.id), left = its.filter((i) => !i.done).length;

@@ -392,3 +392,15 @@ dialog { max-height: 90vh; overflow-y: auto; }
 nav button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 nav button span { font-size: .8rem; line-height: 1.2; }
 nav button[aria-current="page"] svg { stroke-width: 2.2; }
+
+/* Awatary: siatka dopasowana do liczby osób; karty osób (Podział, Domownicy) */
+.avs { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px 4px; justify-content: stretch; }
+.av { max-width: none; }
+.pcards { display: flex; flex-direction: column; gap: 10px; margin: 0 0 14px; }
+.pcard { display: flex; align-items: center; gap: 14px; background: var(--card); border: 0; border-radius: var(--radius); padding: 12px 14px; text-align: left; box-shadow: 0 1px 3px rgba(0,0,0,.08); width: 100%; }
+.disc.sm { position: relative; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--c); color: var(--tc); font-weight: 800; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; }
+.pc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pc-body b { font-size: 1.05rem; overflow-wrap: anywhere; }
+.pc-body small { color: var(--muted); font-size: .85rem; }
+.pbar { display: block; height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; margin-top: 3px; }
+.pbar i { display: block; height: 100%; border-radius: 99px; background: var(--c); }
