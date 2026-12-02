@@ -253,6 +253,9 @@ const I18N = (() => {
     'Każda osoba spoza domu ma własny kod zaproszenia i widzi tylko swoje leki.': 'Chaque personne hors de la maison a son propre code d’invitation et ne voit que ses médicaments.',
     'Ustawienia osoby': 'Réglages de la personne',
     // wspólne listy
+    'Kto ma to widzieć': 'Qui peut le voir', 'Wszyscy domownicy': 'Tous les membres de la maison', 'Widzą wszyscy domownicy.': 'Tous les membres de la maison le voient.',
+    'Widzą: {names}': 'Voient : {names}', 'Tylko Ty.': 'Seulement toi.', 'Zmień osoby': 'Changer les personnes',
+    'Listy z osobą: {name}.': 'Listes avec : {name}.', 'Notatki z osobą: {name}.': 'Notes avec : {name}.',
     'Notatki': 'Notes', 'Nowa notatka': 'Nouvelle note', 'Zmień nazwę notatki': 'Renommer la note', 'Nazwa notatki': 'Nom de la note', 'np. Hasła': 'p. ex. Mots de passe',
     'Notatka dla wszystkich domowników.': 'Note pour tous les membres de la maison.', 'Notatka tylko dla Ciebie.': 'Note rien que pour toi.',
     'Notatka tylko dla Ciebie i: {name}. Reszta domu, także rodzice, jej nie widzi.': 'Note rien que pour toi et : {name}. Le reste de la maison, parents compris, ne la voit pas.',
