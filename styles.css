@@ -407,7 +407,3 @@ nav button[aria-current="page"] svg { stroke-width: 2.2; }
 
 /* notatki: jedno duze pole tekstowe */
 textarea.note-body { width: 100%; box-sizing: border-box; min-height: 52vh; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: inherit; line-height: 1.45; resize: vertical; }
-
-/* wybor osob dla listy lub notatki */
-.pick { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 1rem; margin: 6px 0; min-height: 40px; }
-.pick input[type=checkbox] { width: 22px; height: 22px; flex: none; }

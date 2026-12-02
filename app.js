@@ -1284,7 +1284,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-03-b';
+const APP_VERSION = '2026-12-03-a';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1880,66 +1880,19 @@ function listWith(l) {
   if (!(l.people && l.people.length)) return '';
   return [l.by, ...l.people].filter((id, i, a) => id && id !== meId() && a.indexOf(id) === i).map((id) => (member(id) || { name: '?' }).name).join(', ');
 }
-/* Z kim jest lista: null = ze wszystkimi; inaczej tablica osób poza mną (pusta = tylko dla mnie). */
-function listParts(l) {
-  if (!(l.people && l.people.length)) return null;
-  return [l.by, ...l.people].filter((id, i, a) => id && id !== meId() && a.indexOf(id) === i);
+/* Dla kogo jest lista: '' = wszyscy, inaczej id drugiej osoby (dla autora ta, z którą dzieli listę; dla niej autor; dla listy tylko dla siebie: ja). */
+function listAudience(l) {
+  if (!(l.people && l.people.length)) return '';
+  return l.by === meId() ? l.people[0] : l.by;
 }
-/* Czy lista (notatka) należy do kafelka: '' = Wszyscy, moje id = tylko ja, inaczej lista, w której jest ta osoba. */
-function inTile(l, tile) {
-  const p = listParts(l);
-  return p === null ? tile === '' : tile === '' ? false : tile === meId() ? p.length === 0 : p.includes(tile);
-}
-/* Wybór osób dla listy lub notatki: "Wszyscy domownicy" albo dowolnie wiele osób; nikt = tylko ja.
-   init: { all, ids, author } (author = autor, jeśli to nie ja: jego nie da się odznaczyć). */
-const tileInit = (tile) => ({ all: !tile, ids: tile && tile !== meId() ? [tile] : [], author: '' });
-function peoplePicker(init) {
-  const me = meId();
-  const others = listPeople().filter((m) => m.id !== me);
-  if (!others.length) return { el: null, value: () => [] };
-  const hint = h('p', { class: 'sub hint' }, '');
-  const allBox = h('input', { type: 'checkbox', id: 'pp-all', checked: init.all });
-  const boxes = others.map((m) => h('input', { type: 'checkbox', checked: !init.all && (init.ids.includes(m.id) || m.id === init.author) }));
-  const refresh = () => {
-    boxes.forEach((b, i) => {
-      const isAuthor = others[i].id === init.author;
-      if (allBox.checked) { b.checked = false; b.disabled = true; } else { b.disabled = isAuthor; if (isAuthor) b.checked = true; }
-    });
-    const names = others.filter((m, i) => boxes[i].checked).map((m) => m.name);
-    hint.textContent = allBox.checked ? T('Widzą wszyscy domownicy.') : names.length ? T('Widzą: {names}', { names: names.join(', ') }) : T('Tylko Ty.');
-  };
-  allBox.addEventListener('change', refresh);
-  boxes.forEach((b) => b.addEventListener('change', refresh));
-  refresh();
-  return {
-    el: h('div', {},
-      h('div', { class: 'sub', style: 'margin:16px 0 4px;font-weight:600' }, T('Kto ma to widzieć')),
-      h('label', { class: 'pick' }, allBox, T('Wszyscy domownicy')),
-      others.map((m, i) => h('label', { class: 'pick' }, boxes[i], personDisc(m), m.name)),
-      hint),
-    value: () => {
-      if (allBox.checked) return [];
-      const picked = others.filter((m, i) => boxes[i].checked && m.id !== init.author).map((m) => m.id);
-      return picked.length ? picked : [init.author || me];
-    },
-  };
-}
-/* Zmiana osób istniejącej listy lub notatki (autor albo rodzic). */
-function peopleDialog(item) {
-  const pk = peoplePicker({ all: !(item.people && item.people.length), ids: item.people || [], author: item.by && item.by !== meId() ? item.by : '' });
-  if (!pk.el) return;
-  openDialog(T('Zmień osoby'),
-    h('form', { onsubmit: (e) => { e.preventDefault(); item.people = pk.value(); save(); closeDialog(); render(); } },
-      pk.el,
-      h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz')))));
-}
-const canPickPeople = () => listPeople().length > 1;/* Osoby z kafelków: domownicy poza seniorem z uproszczonym ekranem (on listy nie widzi). Kafelki tylko po podłączeniu i wyborze swojego profilu. */
+/* Osoby z kafelków: domownicy poza seniorem z uproszczonym ekranem (on listy nie widzi). Kafelki tylko po podłączeniu i wyborze swojego profilu. */
 const listPeople = () => (Cloud.connected && meId() ? state.members.filter((m) => !m.simple) : []);
 let listsFilter = '';   // kafelek: '' = Wszyscy (listy wspólne), inaczej id osoby (listy tylko ze mną i z nią; własny kafelek = tylko dla mnie)
 function ensureLists() { state.lists = state.lists || []; state.listItems = state.listItems || []; }
-function listForm(list, init = tileInit('')) {
+function listForm(list, audience = '') {
   const input = h('input', { type: 'text', id: 'list-name', maxlength: '80', value: list ? list.name : '', placeholder: T('np. Zakupy'), required: true, autocomplete: 'off' });
-  const pk = list ? { el: null, value: () => [] } : peoplePicker(init);   // osoby wybiera się przy zakładaniu; później przyciskiem "Zmień osoby"
+  // dla kogo jest nowa lista, wynika z wybranego kafelka (Wszyscy albo osoba), jak przy zadaniach; nazwę można zmienić później
+  const withWho = !list && audience ? member(audience) : null;
   openDialog(list ? T('Zmień nazwę listy') : T('Nowa lista'),
     h('form', { onsubmit: (e) => {
       e.preventDefault();
@@ -1947,14 +1900,17 @@ function listForm(list, init = tileInit('')) {
       if (!name) return;
       ensureLists();
       if (list) list.name = name;
-      else { const l = { id: uid(), name, by: meId(), people: pk.value() }; state.lists.push(l); openListId = l.id; }
+      else { const l = { id: uid(), name, by: meId(), people: audience ? [audience] : [] }; state.lists.push(l); openListId = l.id; }
       save(); closeDialog(); render(); window.scrollTo(0, 0);
     } },
     h('label', { for: 'list-name' }, T('Nazwa listy')), input,
-    pk.el,
+    !list && h('p', { class: 'sub hint' }, !audience ? T('Lista dla wszystkich domowników.')
+      : audience === meId() ? T('Lista tylko dla Ciebie.')
+        : T('Lista tylko dla Ciebie i: {name}. Reszta domu, także rodzice, jej nie widzi.', { name: withWho ? withWho.name : '?' })),
     h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz')))));
   input.focus();
-}function addListItem(list, text, qty) {
+}
+function addListItem(list, text, qty) {
   text = String(text || '').trim();
   if (!text) return;
   ensureLists();
@@ -1987,17 +1943,17 @@ function renderListsOverview() {
   const tiled = people.length > 1;   // kafelki jak w zadaniach: Wszyscy + domownicy
   if (!tiled || (listsFilter && !people.some((m) => m.id === listsFilter))) listsFilter = '';
   const mine = state.lists.filter(listVisible);
-  const countFor = (aud) => mine.filter((l) => inTile(l, aud)).length;
+  const countFor = (aud) => mine.filter((l) => listAudience(l) === aud).length;
   const tile = (id, name, color, label) => { const n = countFor(id); return avatarBtn({ name: id && id === meId() ? `${name} ${T('(ja)')}` : name, color, label, count: n,
     aria: `${name}: ${n ? T('Listy: {n}', { n }) : T('Brak list')}`, pressed: listsFilter === id, onclick: () => { listsFilter = id; render(); } }); };
-  const shown = tiled ? mine.filter((l) => inTile(l, listsFilter)) : mine;
+  const shown = tiled ? mine.filter((l) => listAudience(l) === listsFilter) : mine;
   const aud = tiled ? listsFilter : '';
   const who_ = aud ? member(aud) : null;
   return h('section', {},
     h('h1', {}, T('Listy')),
     h('p', { class: 'sub' }, !aud ? T('Wspólne listy domu, np. zakupy. Każdy domownik może dodawać i odhaczać pozycje.')
       : aud === meId() ? T('Listy tylko dla Ciebie.')
-        : T('Listy z osobą: {name}.', { name: who_ ? who_.name : '?' })),
+        : T('Listy tylko dla Ciebie i: {name}. Reszta domu, także rodzice, ich nie widzi.', { name: who_ ? who_.name : '?' })),
     tiled && h('div', { class: 'avs', role: 'group', 'aria-label': T('Filtr osoby') },
       tile('', T('Wszyscy'), themeColor(), T('Wsz.')),
       people.map((m) => tile(m.id, m.name, m.color, initialOf(m.name)))),
@@ -2010,7 +1966,7 @@ function renderListsOverview() {
           h('div', { class: 'meta' }, !its.length ? T('Pusta lista') : left === 0 ? T('Wszystko odhaczone') : T('Zostało: {n}', { n: left }))),
         h('span', { 'aria-hidden': 'true' }, '›'));
     }),
-    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => listForm(null, tileInit(aud)) }, T('+ Nowa lista')));
+    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => listForm(null, aud) }, T('+ Nowa lista')));
 }
 /* Kolejność pozycji (priorytet): przytrzymaj pozycję i przesuń. Podczas przesuwania nie przerysowujemy ekranu (listDragging). */
 let listDragging = false;
@@ -2110,7 +2066,6 @@ function renderListView(l) {
     h('div', { class: 'row wrap', style: 'margin-top:18px' },
       done.length > 0 && h('button', { class: 'btn ghost small', onclick: () => clearDoneItems(l) }, T('Usuń odhaczone')),
       canManageList(l) && h('button', { class: 'btn ghost small', onclick: () => listForm(l) }, T('Zmień nazwę')),
-      canManageList(l) && canPickPeople() && h('button', { class: 'btn ghost small', onclick: () => peopleDialog(l) }, T('Zmień osoby')),
       canManageList(l) && h('button', { class: 'btn danger small', onclick: () => deleteList(l) }, T('Usuń listę'))));
 }
 function renderLists() {
@@ -2126,9 +2081,9 @@ function renderLists() {
 const noteOf = (id) => (state.notes || []).find((n) => n.id === id) || null;
 let notesFilter = '';   // kafelek jak w listach: '' = Wszyscy, inaczej id osoby; własny kafelek = tylko dla mnie
 function ensureNotes() { state.notes = state.notes || []; }
-function noteForm(note, init = tileInit('')) {
+function noteForm(note, audience = '') {
   const input = h('input', { type: 'text', id: 'note-name', maxlength: '80', value: note ? note.title : '', placeholder: T('np. Hasła'), required: true, autocomplete: 'off' });
-  const pk = note ? { el: null, value: () => [] } : peoplePicker(init);
+  const withWho = !note && audience ? member(audience) : null;
   openDialog(note ? T('Zmień nazwę notatki') : T('Nowa notatka'),
     h('form', { onsubmit: (e) => {
       e.preventDefault();
@@ -2136,14 +2091,17 @@ function noteForm(note, init = tileInit('')) {
       if (!title) return;
       ensureNotes();
       if (note) note.title = title;
-      else { const n = { id: uid(), title, body: '', by: meId(), people: pk.value(), editBy: meId(), at: Date.now() }; state.notes.push(n); openNoteId = n.id; }
+      else { const n = { id: uid(), title, body: '', by: meId(), people: audience ? [audience] : [], editBy: meId(), at: Date.now() }; state.notes.push(n); openNoteId = n.id; }
       save(); closeDialog(); render(); window.scrollTo(0, 0);
     } },
     h('label', { for: 'note-name' }, T('Nazwa notatki')), input,
-    pk.el,
+    !note && h('p', { class: 'sub hint' }, !audience ? T('Notatka dla wszystkich domowników.')
+      : audience === meId() ? T('Notatka tylko dla Ciebie.')
+        : T('Notatka tylko dla Ciebie i: {name}. Reszta domu, także rodzice, jej nie widzi.', { name: withWho ? withWho.name : '?' })),
     h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz')))));
   input.focus();
-}function deleteNote(n) {
+}
+function deleteNote(n) {
   confirmDelete(T('Usunąć notatkę „{name}” razem z całą treścią?', { name: n.title }), () => {
     state.notes = state.notes.filter((x) => x.id !== n.id);
     openNoteId = null; save(); render();
@@ -2154,17 +2112,17 @@ function renderNotesOverview() {
   const tiled = people.length > 1;
   if (!tiled || (notesFilter && !people.some((m) => m.id === notesFilter))) notesFilter = '';
   const mine = state.notes.filter(listVisible);
-  const countFor = (aud) => mine.filter((n) => inTile(n, aud)).length;
+  const countFor = (aud) => mine.filter((n) => listAudience(n) === aud).length;
   const tile = (id, name, color, label) => { const c = countFor(id); return avatarBtn({ name: id && id === meId() ? `${name} ${T('(ja)')}` : name, color, label, count: c,
     aria: `${name}: ${c ? T('Notatki: {n}', { n: c }) : T('Brak notatek')}`, pressed: notesFilter === id, onclick: () => { notesFilter = id; render(); } }); };
-  const shown = tiled ? mine.filter((n) => inTile(n, notesFilter)) : mine;
+  const shown = tiled ? mine.filter((n) => listAudience(n) === notesFilter) : mine;
   const aud = tiled ? notesFilter : '';
   const who_ = aud ? member(aud) : null;
   return h('section', {},
     h('h1', {}, T('Notatki')),
     h('p', { class: 'sub' }, !aud ? T('Wspólne notatki domu, np. hasła. Każdy domownik może je czytać i zmieniać.')
       : aud === meId() ? T('Notatki tylko dla Ciebie.')
-        : T('Notatki z osobą: {name}.', { name: who_ ? who_.name : '?' })),
+        : T('Notatki tylko dla Ciebie i: {name}. Reszta domu, także rodzice, ich nie widzi.', { name: who_ ? who_.name : '?' })),
     tiled && h('div', { class: 'avs', role: 'group', 'aria-label': T('Filtr osoby') },
       tile('', T('Wszyscy'), themeColor(), T('Wsz.')),
       people.map((m) => tile(m.id, m.name, m.color, initialOf(m.name)))),
@@ -2177,7 +2135,7 @@ function renderNotesOverview() {
           h('div', { class: 'meta' }, n.body ? (n.at ? T('Zmieniono: {when}', { when: new Date(n.at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) + (ed ? ', ' + ed.name : '') }) : T('Notatka')) : T('Pusta notatka'))),
         h('span', { 'aria-hidden': 'true' }, '›'));
     }),
-    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => noteForm(null, tileInit(aud)) }, T('+ Nowa notatka')));
+    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => noteForm(null, aud) }, T('+ Nowa notatka')));
 }
 function renderNoteView(n) {
   const area = h('textarea', { id: 'note-body', class: 'note-body', rows: '14', maxlength: '20000', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off',
@@ -2205,7 +2163,6 @@ function renderNoteView(n) {
     h('p', { class: 'sub hint', style: 'margin-top:14px' }, T('Zapisuje się samo. Notatka jest przechowywana w chmurze razem z resztą danych domu, ale nie jest szyfrowana osobnym hasłem.')),
     h('div', { class: 'row wrap', style: 'margin-top:18px' },
       canManageList(n) && h('button', { class: 'btn ghost small', onclick: () => { commit(); noteForm(n); } }, T('Zmień nazwę')),
-      canManageList(n) && canPickPeople() && h('button', { class: 'btn ghost small', onclick: () => { commit(); peopleDialog(n); } }, T('Zmień osoby')),
       canManageList(n) && h('button', { class: 'btn danger small', onclick: () => deleteNote(n) }, T('Usuń notatkę'))));
 }
 function renderNotes() {
