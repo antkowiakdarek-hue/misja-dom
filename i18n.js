@@ -111,7 +111,10 @@ const I18N = (() => {
     // wygląd
     'Wygląd': 'Apparence', 'Wygląd zmienia się tylko na tym telefonie.': 'L’apparence ne change que sur ce téléphone.',
     'Tryb': 'Mode', 'Auto': 'Auto', 'Jasny': 'Clair', 'Ciemny': 'Sombre', 'Motyw kolorów': 'Thème de couleurs',
-    'Leśny': 'Forêt', 'Morski': 'Mer', 'Fioletowy': 'Violet', 'Słoneczny': 'Soleil',
+    'Leśny': 'Forêt', 'Morski': 'Mer', 'Fioletowy': 'Violet', 'Słoneczny': 'Soleil', 'Misja': 'Mission',
+    'Jeszcze {n} i misja zaliczona!': 'Encore {n} et la mission est accomplie !', 'Misja zaliczona!': 'Mission accomplie !',
+    '{names} ma coś do zrobienia.': '{names} a encore quelque chose à faire.', '{names} mają coś do zrobienia.': '{names} ont encore des choses à faire.',
+    'i': 'et', '+{n} pkt': '+{n} pt', 'zadań': 'tâches', 'Wsz.': 'Tous', '{name}: zostało {n}': '{name} : il reste {n}',
     'Rozmiar tekstu': 'Taille du texte', 'Normalny': 'Normal', 'Większy': 'Plus grand', 'Największy': 'Très grand',
     'Wszystko wzięte': 'Tout est pris',
     'Zostało: {n}': 'Reste : {n}', 'Wszystko zrobione': 'Tout est fait', 'Brak zadań': 'Aucune tâche',

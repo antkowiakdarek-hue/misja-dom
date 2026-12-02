@@ -79,11 +79,12 @@ const meId = () => (Cloud.connected ? Cloud.me : '');
 
 /* ---------- pomocnicze ---------- */
 function h(tag, props, ...kids) {
-  const el = document.createElement(tag);
+  const svg = tag === 'svg' || tag === 'circle';   // pierścień postępu
+  const el = svg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v;
+    else if (k === 'class' && !svg) el.className = v;
     else if (k === 'style') el.style.cssText = v;
     else if (v === true) el.setAttribute(k, '');
     else el.setAttribute(k, v);
@@ -1278,7 +1279,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-02-w';
+const APP_VERSION = '2026-12-02-x';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1287,6 +1288,7 @@ const THEMES = [
   ['sea', T('Morski'), '#2f62b0', '#e3ecfa', '#f4f7fc'],
   ['violet', T('Fioletowy'), '#6a47c4', '#efe8ff', '#f3f0fb'],
   ['sun', T('Słoneczny'), '#b8601f', '#fbeadb', '#fdf6ef'],
+  ['misja', T('Misja'), '#4f46e5', '#ede6f8', '#fff7ea'],
 ];
 function getLook() { try { return JSON.parse(localStorage.getItem(LOOK_KEY)) || {}; } catch (e) { return {}; } }
 function applyLook() {
@@ -1567,7 +1569,7 @@ function taskCard({ t, done, status }) {
     // (w przestrzeni "Leki" karta pokazuje też dawkę i uwagę)
     h('button', { class: 'body', disabled: !editable, onclick: () => taskForm(t, { day: viewDay }), 'aria-label': editable ? T('Edytuj: {title}', { title: t.title }) : t.title },
       h('div', { class: 'title' }, t.title),
-      h('div', { class: 'meta' }, t.medId ? null : dots(t.weight), t.deleted ? h('span', {}, T('zadanie usunięte')) : h('span', {}, t.medId && medOf(t) ? medDetail(medOf(t)) : scheduleText(t)),
+      h('div', { class: 'meta' }, t.medId ? null : h('span', { class: 'pts', title: WEIGHTS[t.weight] }, T('+{n} pkt', { n: t.weight })), t.deleted ? h('span', {}, T('zadanie usunięte')) : h('span', {}, t.medId && medOf(t) ? medDetail(medOf(t)) : scheduleText(t)),
         done ? h('span', {}, '✓ ', m ? m.name : T('ktoś'), ' · ', fmtTime(done.ts)) : (m && who(m)), badge,
         t.createdBy && t.createdBy !== t.assignee && member(t.createdBy) && h('span', {}, T('od:'), ' ', member(t.createdBy).name),
         outgoing && h('span', { class: 'badge wait' }, T('Przekazanie czeka: {name}', { name: outTo ? outTo.name : '…' })))),
@@ -1613,6 +1615,35 @@ function memberTiles(allItems) {
     state.members.map((m) => tile(m.id, m.name, m.color, tileInfo(allItems.filter((i) => i.t.assignee === m.id)))));
 }
 
+/* Rząd awatarów (zamiast dużych kafelków): kółko w kolorze osoby, pod spodem imię; plakietka = ile zostało. */
+function memberAvatars(allItems) {
+  const av = (id, name, color, label, x) => h('button', {
+    class: 'av', type: 'button', style: `--c:${color};--tc:${inkOn(color)}`,
+    'aria-pressed': String((filterMember || null) === id),
+    'aria-label': T('{name}: zostało {n}', { name, n: x.left }),
+    onclick: () => { filterMember = id; render(); },
+  }, h('span', { class: 'disc' }, label, x.left > 0 && h('i', { class: 'cnt' + (x.bad ? ' bad' : '') }, x.left)),
+  h('small', {}, name));
+  return h('div', { class: 'avs', role: 'group', 'aria-label': T('Filtr osoby') },
+    av(null, T('Wszyscy'), themeColor(), T('Wsz.'), tileInfo(allItems)),
+    state.members.map((m) => av(m.id, m.name, m.color, (m.name || '?').trim().charAt(0).toUpperCase(), tileInfo(allItems.filter((i) => i.t.assignee === m.id)))));
+}
+/* Karta dnia: pierścień postępu i jedno zdanie o tym, ile jeszcze zostało. */
+function heroCard(done, total, todo, names) {
+  const left = total - done;
+  const C = 2 * Math.PI * 56;
+  const text = left === 0 ? T('Misja zaliczona!') : T('Jeszcze {n} i misja zaliczona!', { n: left });
+  const list = names.length === 0 ? '' : names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' ' + T('i') + ' ' + names[names.length - 1];
+  const whoText = left > 0 && list ? (names.length === 1 ? T('{names} ma coś do zrobienia.', { names: list }) : T('{names} mają coś do zrobienia.', { names: list })) : '';
+  return h('div', { class: 'hero', role: 'progressbar', 'aria-valuenow': done, 'aria-valuemin': 0, 'aria-valuemax': total },
+    h('div', { class: 'ring' },
+      h('svg', { viewBox: '0 0 132 132', 'aria-hidden': 'true' },
+        h('circle', { cx: 66, cy: 66, r: 56, class: 'ring-bg' }),
+        h('circle', { cx: 66, cy: 66, r: 56, class: done > 0 ? 'ring-fg' : 'ring-fg zero', 'stroke-dasharray': `${(total ? done / total : 0) * C} ${C}`, transform: 'rotate(-90 66 66)' })),
+      h('div', { class: 'ring-n' }, h('b', {}, `${done}/${total}`), h('small', {}, T('zadań')))),
+    h('div', { class: 'hero-t' }, h('b', {}, text), whoText && h('span', {}, whoText)));
+}
+
 function renderTasks() {
   const parent = isParent();
   const me = meId();
@@ -1636,14 +1667,16 @@ function renderTasks() {
     h('p', { class: 'sub' }, dateText),
     dayNav(),
     past && h('div', { class: 'note' }, T('Historia z ostatnich {n} dni. Starsze dni usuwają się automatycznie.', { n: HISTORY_DAYS })),
-    parent && state.members.length > 1 && memberTiles(allItems),
+    total > 0 && isToday && !CARE && heroCard(done.length, total, todo,
+      parent ? state.members.filter((m) => items.some((i) => !i.done && i.t.assignee === m.id)).map((m) => m.name) : []),
+    parent && state.members.length > 1 && memberAvatars(allItems),
     schoolBanner(viewDay),
     !parent && !me && h('div', { class: 'note' }, T('Nie wybrano Twojego profilu.') + ' ',
       h('button', { class: 'btn small', onclick: chooseMeDialog }, T('Wybierz, kim jesteś'))),
     isToday && pendingForMe().length > 0 && h('div', { class: 'pending-block' },
       h('h2', {}, T('Do potwierdzenia ({n})', { n: pendingForMe().length })),
       pendingForMe().map(pendingCard)),
-    total > 0 && h('div', {},
+    total > 0 && !(isToday && !CARE) && h('div', {},
       h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `width:${pct}%` })),
       h('small', { class: 'sub' }, CARE ? T('{done} z {total} wzięte', { done: done.length, total }) : T('{done} z {total} zrobione', { done: done.length, total }))),
     total === 0 && h('div', { class: 'empty' }, emptyText),
