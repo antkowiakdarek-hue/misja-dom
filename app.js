@@ -1277,7 +1277,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-02-t';
+const APP_VERSION = '2026-12-02-u';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1832,31 +1832,33 @@ function listWith(l) {
   if (!(l.people && l.people.length)) return '';
   return [l.by, ...l.people].filter((id, i, a) => id && id !== meId() && a.indexOf(id) === i).map((id) => (member(id) || { name: '?' }).name).join(', ');
 }
-/* Osoby do wyboru przy liście: domownicy poza mną i poza seniorem z uproszczonym ekranem (on listy nie widzi). */
-const listPeopleChoices = () => state.members.filter((m) => m.id !== meId() && !m.simple);
+/* Dla kogo jest lista: '' = wszyscy, inaczej id drugiej osoby (dla autora ta, z którą dzieli listę; dla niej autor; dla listy tylko dla siebie: ja). */
+function listAudience(l) {
+  if (!(l.people && l.people.length)) return '';
+  return l.by === meId() ? l.people[0] : l.by;
+}
+/* Osoby z kafelków: domownicy poza seniorem z uproszczonym ekranem (on listy nie widzi). Kafelki tylko po podłączeniu i wyborze swojego profilu. */
+const listPeople = () => (Cloud.connected && meId() ? state.members.filter((m) => !m.simple) : []);
+let listsFilter = '';   // kafelek: '' = Wszyscy (listy wspólne), inaczej id osoby (listy tylko ze mną i z nią; własny kafelek = tylko dla mnie)
 function ensureLists() { state.lists = state.lists || []; state.listItems = state.listItems || []; }
-function listForm(list) {
+function listForm(list, audience = '') {
   const input = h('input', { type: 'text', id: 'list-name', maxlength: '80', value: list ? list.name : '', placeholder: T('np. Zakupy'), required: true, autocomplete: 'off' });
-  // wybór osoby jak w zadaniach: dla wszystkich albo z jedną osobą (dostępny tylko po podłączeniu i wyborze swojego profilu)
-  const canPick = Cloud.connected && Boolean(meId()) && (!list || list.by === meId());
-  const cur = list && list.people && list.people.length ? list.people.find((id) => id !== meId()) || '' : '';
-  const who_ = canPick ? h('select', { id: 'list-who' },
-    h('option', { value: '' }, T('Dla wszystkich (wspólne)')),
-    listPeopleChoices().map((m) => h('option', { value: m.id, selected: m.id === cur }, `${m.name} (${roleLabel(m).toLowerCase()})`))) : null;
+  // dla kogo jest nowa lista, wynika z wybranego kafelka (Wszyscy albo osoba), jak przy zadaniach; nazwę można zmienić później
+  const withWho = !list && audience ? member(audience) : null;
   openDialog(list ? T('Zmień nazwę listy') : T('Nowa lista'),
     h('form', { onsubmit: (e) => {
       e.preventDefault();
       const name = input.value.trim();
       if (!name) return;
       ensureLists();
-      const people = who_ && who_.value ? [who_.value] : [];
-      if (list) { list.name = name; if (who_) list.people = people; }
-      else { const l = { id: uid(), name, by: meId(), people }; state.lists.push(l); openListId = l.id; }
+      if (list) list.name = name;
+      else { const l = { id: uid(), name, by: meId(), people: audience ? [audience] : [] }; state.lists.push(l); openListId = l.id; }
       save(); closeDialog(); render(); window.scrollTo(0, 0);
     } },
     h('label', { for: 'list-name' }, T('Nazwa listy')), input,
-    who_ && h('label', { for: 'list-who' }, T('Kto ma widzieć listę')), who_,
-    who_ && h('p', { class: 'sub hint' }, T('Lista z wybraną osobą jest widoczna tylko dla Ciebie i dla niej. Reszta domu, także rodzice, jej nie widzi.')),
+    !list && h('p', { class: 'sub hint' }, !audience ? T('Lista dla wszystkich domowników.')
+      : audience === meId() ? T('Lista tylko dla Ciebie.')
+        : T('Lista tylko dla Ciebie i: {name}. Reszta domu, także rodzice, jej nie widzi.', { name: withWho ? withWho.name : '?' })),
     h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz')))));
   input.focus();
 }
@@ -1885,20 +1887,33 @@ function deleteList(list) {
   });
 }
 function renderListsOverview() {
+  const people = listPeople();
+  const tiled = people.length > 1;   // kafelki jak w zadaniach: Wszyscy + domownicy
+  if (!tiled || (listsFilter && !people.some((m) => m.id === listsFilter))) listsFilter = '';
+  const mine = state.lists.filter(listVisible);
+  const countFor = (aud) => mine.filter((l) => listAudience(l) === aud).length;
+  const tile = (id, name, color) => { const n = countFor(id); return tileBtn({ name: id && id === meId() ? `${name} ${T('(ja)')}` : name, color, sub: n ? T('Listy: {n}', { n }) : T('Brak list'), pressed: listsFilter === id, onclick: () => { listsFilter = id; render(); } }); };
+  const shown = tiled ? mine.filter((l) => listAudience(l) === listsFilter) : mine;
+  const aud = tiled ? listsFilter : '';
+  const who_ = aud ? member(aud) : null;
   return h('section', {},
     h('h1', {}, T('Listy')),
-    h('p', { class: 'sub' }, T('Wspólne listy domu, np. zakupy. Każdy domownik może dodawać i odhaczać pozycje.')),
-    !state.lists.filter(listVisible).length && h('div', { class: 'empty' }, T('Nie ma jeszcze żadnej listy.')),
-    state.lists.filter(listVisible).map((l) => {
-      const its = itemsOfList(l.id), left = its.filter((i) => !i.done).length, withWho = listWith(l);
+    h('p', { class: 'sub' }, !aud ? T('Wspólne listy domu, np. zakupy. Każdy domownik może dodawać i odhaczać pozycje.')
+      : aud === meId() ? T('Listy tylko dla Ciebie.')
+        : T('Listy tylko dla Ciebie i: {name}. Reszta domu, także rodzice, ich nie widzi.', { name: who_ ? who_.name : '?' })),
+    tiled && h('div', { class: 'tiles', role: 'group', 'aria-label': T('Filtr osoby') },
+      tile('', T('Wszyscy'), themeColor()),
+      people.map((m) => tile(m.id, m.name, m.color))),
+    !shown.length && h('div', { class: 'empty' }, T('Nie ma jeszcze żadnej listy.')),
+    shown.map((l) => {
+      const its = itemsOfList(l.id), left = its.filter((i) => !i.done).length;
       return h('div', { class: 'card' },
         h('button', { class: 'body', onclick: () => { openListId = l.id; render(); window.scrollTo(0, 0); } },
           h('div', { class: 'title' }, l.name),
-          h('div', { class: 'meta' }, !its.length ? T('Pusta lista') : left === 0 ? T('Wszystko odhaczone') : T('Zostało: {n}', { n: left }),
-            withWho ? h('span', {}, '🔒 ' + T('z: {name}', { name: withWho })) : null)),
+          h('div', { class: 'meta' }, !its.length ? T('Pusta lista') : left === 0 ? T('Wszystko odhaczone') : T('Zostało: {n}', { n: left }))),
         h('span', { 'aria-hidden': 'true' }, '›'));
     }),
-    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => listForm(null) }, T('+ Nowa lista')));
+    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => listForm(null, aud) }, T('+ Nowa lista')));
 }
 function renderListView(l) {
   const its = itemsOfList(l.id);
@@ -1931,7 +1946,7 @@ function renderListView(l) {
       h('div', { class: 'chips' }, again.map((x) => h('button', { type: 'button', class: 'chip small', onclick: () => addListItem(l, x, (done.find((i) => i.text === x) || {}).qty) }, '+ ' + x)))),
     h('div', { class: 'row wrap', style: 'margin-top:18px' },
       done.length > 0 && h('button', { class: 'btn ghost small', onclick: () => clearDoneItems(l) }, T('Usuń odhaczone')),
-      canManageList(l) && h('button', { class: 'btn ghost small', onclick: () => listForm(l) }, T('Zmień nazwę lub osobę')),
+      canManageList(l) && h('button', { class: 'btn ghost small', onclick: () => listForm(l) }, T('Zmień nazwę')),
       canManageList(l) && h('button', { class: 'btn danger small', onclick: () => deleteList(l) }, T('Usuń listę'))));
 }
 function renderLists() {
