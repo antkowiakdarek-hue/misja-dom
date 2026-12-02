@@ -1277,7 +1277,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-02-u';
+const APP_VERSION = '2026-12-02-v';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1867,7 +1867,10 @@ function addListItem(list, text, qty) {
   if (!text) return;
   ensureLists();
   if (itemsOfList(list.id).some((i) => !i.done && i.text.toLowerCase() === text.toLowerCase())) return notice(T('Już jest na liście'), text);
-  state.listItems.push({ id: uid(), listId: list.id, text, qty: String(qty || '').trim(), done: false, doneBy: '', by: meId() });
+  // sama liczba w polu ilości (np. "1" albo "2,5") oznacza sztuki; z jednostką (np. "1 kg") zostaje bez zmian
+  const q = String(qty || '').trim();
+  const qtyText = /^\d+([.,]\d+)?$/.test(q) ? `${q} ${T('szt.')}` : q;
+  state.listItems.push({ id: uid(), listId: list.id, text, qty: qtyText, done: false, doneBy: '', by: meId() });
   save(); render();
   const el = document.getElementById('li-add');
   if (el) el.focus();   // od razu następna pozycja
