@@ -1269,7 +1269,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-11-30-q';
+const APP_VERSION = '2026-12-02-r';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1813,12 +1813,18 @@ function renderPlan() {
 
 function renderNav() {
   const items = [['tasks', '✓', T('Dziś')], ['plan', '▦', T('Plan')]];
-  if (CARE) items.push(['stock', '℞', T('Leki')]);   // tylko w przestrzeni osoby spoza domu; w domu leki są w zakładce u góry
+  if (CARE) items.push(['stock', '℞', T('Leki')]);   // w przestrzeni osoby spoza domu: jej własne leki
+  else if (isParent()) items.push(['meds', '℞', T('Leki')]);   // w domu: zakładka "Leki: bliska osoba" (to samo co przełącznik u góry)
   if (isParent() && !CARE) items.push(['stats', '◔', T('Podział')]);
   items.push(CARE ? ['home', '⚙', T('Ustawienia')] : ['home', '⌂', T('Dom')]);
-  return items.map(([id, icon, label]) =>
-    h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { tab = id; render(); window.scrollTo(0, 0); } },
-      h('span', { 'aria-hidden': 'true' }, icon), label));
+  return items.map(([id, icon, label]) => {
+    const current = id === 'meds' ? medsMode : (!medsMode && tab === id);
+    return h('button', { 'aria-current': current ? 'page' : null, onclick: () => {
+      if (id === 'meds') setMedsMode(true);
+      else { if (medsMode) setMedsMode(false); tab = id; }
+      render(); window.scrollTo(0, 0);
+    } }, h('span', { 'aria-hidden': 'true' }, icon), label);
+  });
 }
 
 function render() {
@@ -1835,9 +1841,10 @@ function render() {
     nav.replaceChildren(); nav.hidden = true;
     return;
   }
-  if (medsMode && isParent() && !CARE) {   // zakładka u góry "Leki: bliska osoba": same leki, bez dolnej listwy
+  if (medsMode && isParent() && !CARE) {   // zakładka "Leki: bliska osoba": same leki, ale z dolną listwą, żeby dało się wrócić jednym dotknięciem
     app.replaceChildren(...[spaceSwitcher(), renderMedsMode()].filter(Boolean));
-    nav.replaceChildren(); nav.hidden = true;
+    nav.hidden = false;
+    nav.replaceChildren(...renderNav());
     return;
   }
   if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && (!isParent() || !CARE))) tab = 'tasks';
