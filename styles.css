@@ -387,3 +387,8 @@ dialog { max-height: 90vh; overflow-y: auto; }
 :root[data-theme="misja"] .card .time { width: 48px; }
 :root[data-theme="misja"] .card .meta { font-size: .8rem; gap: 3px 8px; }
 :root[data-theme="misja"] .card > .btn { padding: 8px 10px; }
+
+/* Dolna listwa: ikony kreskowe i podpisy */
+nav button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+nav button span { font-size: .8rem; line-height: 1.2; }
+nav button[aria-current="page"] svg { stroke-width: 2.2; }

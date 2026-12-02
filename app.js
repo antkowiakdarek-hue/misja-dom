@@ -79,7 +79,7 @@ const meId = () => (Cloud.connected ? Cloud.me : '');
 
 /* ---------- pomocnicze ---------- */
 function h(tag, props, ...kids) {
-  const svg = tag === 'svg' || tag === 'circle';   // pierścień postępu
+  const svg = tag === 'svg' || tag === 'circle' || tag === 'path' || tag === 'rect';   // pierścień postępu i ikony
   const el = svg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
@@ -1127,6 +1127,7 @@ function spaceSwitcher() {
   const onFamily = Spaces.kind !== 'care';
   const toFamily = (id, mode) => { setMode(mode); if (id === Spaces.active) render(); else Spaces.use(id); };
   const first = (fam.find((x) => x.id === Spaces.active) || fam[0]).id;
+  if (onFamily && fam.length <= 1) return null;   // jeden dom: Listy i Leki są na dolnej listwie
   return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Przestrzeń') },
     fam.map((s, i) => h('button', { 'aria-pressed': String(onFamily && s.id === Spaces.active && !medsMode && !listsMode), onclick: () => toFamily(s.id, '') },
       fam.length > 1 ? `${T('Dom')} ${i + 1}` : T('Dom'))),
@@ -1279,7 +1280,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-02-x';
+const APP_VERSION = '2026-12-02-y';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -2060,20 +2061,51 @@ function renderLists() {
   return l ? renderListView(l) : renderListsOverview();
 }
 
+/* Ikony dolnej listwy: jeden zestaw (kreska, zaokrąglone końce). */
+const NAV_ICONS = {
+  tasks: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M8 12.5l2.7 2.7L16 9.5' }]],
+  plan: [['rect', { x: 4, y: 5, width: 16, height: 15, rx: 3 }], ['path', { d: 'M4 10h16M9 3v4M15 3v4' }]],
+  lists: [['path', { d: 'M9 6h11M9 12h11M9 18h11' }], ['circle', { cx: 4.5, cy: 6, r: 1 }], ['circle', { cx: 4.5, cy: 12, r: 1 }], ['circle', { cx: 4.5, cy: 18, r: 1 }]],
+  meds: [['rect', { x: 3, y: 9, width: 18, height: 7, rx: 3.5, transform: 'rotate(-35 12 12.5)' }], ['path', { d: 'M9.3 8.2l5.4 7.6' }]],
+  more: [['circle', { cx: 5.5, cy: 12, r: 1.2 }], ['circle', { cx: 12, cy: 12, r: 1.2 }], ['circle', { cx: 18.5, cy: 12, r: 1.2 }]],
+  home: [['path', { d: 'M4 11l8-7 8 7v9H4z' }], ['path', { d: 'M10 20v-6h4v6' }]],
+  settings: [['path', { d: 'M4 7h10M18 7h2M4 17h2M10 17h10' }], ['circle', { cx: 16, cy: 7, r: 2 }], ['circle', { cx: 8, cy: 17, r: 2 }]],
+};
+function navIcon(name) {
+  return h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, (NAV_ICONS[name] || []).map(([tag, attrs]) => h(tag, attrs)));
+}
+let lastMore = 'stats';   // co pokazuje "Więcej": Podział albo Dom (ustawienia)
+/* Przełącznik u góry ekranów z "Więcej": Podział | Dom. */
+function moreSwitcher() {
+  const go = (t) => { tab = t; lastMore = t; render(); window.scrollTo(0, 0); };
+  return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Więcej') },
+    h('button', { 'aria-pressed': String(tab === 'stats'), onclick: () => go('stats') }, T('Podział')),
+    h('button', { 'aria-pressed': String(tab === 'home'), onclick: () => go('home') }, T('Dom')));
+}
 function renderNav() {
-  const items = [['tasks', '✓', T('Dziś')], ['plan', '▦', T('Plan')]];
-  if (CARE) items.push(['stock', '℞', T('Leki')]);   // w przestrzeni osoby spoza domu: jej własne leki
-  else if (isParent()) items.push(['meds', '℞', T('Leki')]);   // w domu: zakładka "Leki: bliska osoba" (to samo co przełącznik u góry)
-  else if (!isParent()) items.push(['lists', '☰', T('Listy')]);   // dziecko nie ma przełącznika u góry, więc listy ma na dolnej listwie
-  if (isParent() && !CARE) items.push(['stats', '◔', T('Podział')]);
-  items.push(CARE ? ['home', '⚙', T('Ustawienia')] : ['home', '⌂', T('Dom')]);
+  const adult = isParent() && !CARE;   // rodzic w domu: Dziś, Plan, Listy, Leki, Więcej
+  const items = [['tasks', 'tasks', T('Dziś')], ['plan', 'plan', T('Plan')]];
+  if (CARE) items.push(['stock', 'meds', T('Leki')]);   // w przestrzeni osoby spoza domu: jej własne leki
+  else if (adult) items.push(['lists', 'lists', T('Listy')], ['meds', 'meds', T('Leki')]);
+  else items.push(['lists', 'lists', T('Listy')]);   // dziecko: listy na dolnej listwie
+  if (adult) items.push(['more', 'more', T('Więcej')]);
+  else items.push(['home', CARE ? 'settings' : 'home', CARE ? T('Ustawienia') : T('Dom')]);
   return items.map(([id, icon, label]) => {
-    const current = id === 'meds' ? medsMode : (!medsMode && !listsMode && tab === id);
+    const inMode = medsMode || listsMode;
+    const current = id === 'meds' ? medsMode
+      : id === 'lists' && adult ? listsMode
+      : id === 'more' ? !inMode && (tab === 'stats' || tab === 'home')
+      : !inMode && tab === id;
     return h('button', { 'aria-current': current ? 'page' : null, onclick: () => {
       if (id === 'meds') setMode('meds');
-      else { if (medsMode || listsMode) setMode(''); tab = id; if (id === 'lists') openListId = null; }
+      else if (id === 'lists' && adult) { setMode('lists'); openListId = null; }
+      else {
+        if (inMode) setMode('');
+        tab = id === 'more' ? lastMore : id;
+        if (id === 'lists') openListId = null;
+      }
       render(); window.scrollTo(0, 0);
-    } }, h('span', { 'aria-hidden': 'true' }, icon), label);
+    } }, navIcon(icon), h('span', {}, label));
   });
 }
 
@@ -2106,8 +2138,10 @@ function render() {
   }
   if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && (!isParent() || !CARE)) || (tab === 'lists' && (CARE || isParent()))) tab = 'tasks';
   nav.hidden = false;
+  if (tab === 'stats' || tab === 'home') lastMore = tab;
   const view = tab === 'lists' ? renderLists() : tab === 'stats' ? renderStats() : tab === 'stock' ? renderStock() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks();
-  app.replaceChildren(...[spaceSwitcher(), view].filter(Boolean));
+  const head = isParent() && !CARE && (tab === 'stats' || tab === 'home') ? moreSwitcher() : spaceSwitcher();
+  app.replaceChildren(...[head, view].filter(Boolean));
   nav.replaceChildren(...renderNav());
 }
 
