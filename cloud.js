@@ -88,8 +88,14 @@ const Cloud = (() => {
       }),
       fromRow: (r) => ({ id: r.id, listId: r.list_id, text: r.text, qty: r.qty || '', done: Boolean(r.done), doneBy: r.done_by || '', by: r.added_by || '', pos: r.pos == null ? 0 : r.pos }),
     },
+    // notatki (jedno pole tekstowe, np. wspólne hasła); tabela opcjonalna. people: pusta = dla wszystkich, inaczej tylko autor i wskazani (baza ukrywa przed resztą)
+    notes: {
+      table: 'notes', optional: true,
+      toRow: (o, h, i) => ({ id: o.id, household_id: h, title: o.title, body: o.body || '', created_by: o.by || null, members: o.people && o.people.length ? o.people : null, updated_by: o.editBy || null, ...(o.at ? { updated_at: new Date(o.at).toISOString() } : {}), pos: i }),
+      fromRow: (r) => ({ id: r.id, title: r.title, body: r.body || '', by: r.created_by || '', people: r.members || [], editBy: r.updated_by || '', at: r.updated_at ? Date.parse(r.updated_at) : 0 }),
+    },
   };
-  const emptyState = () => ({ members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [] });
+  const emptyState = () => ({ members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [], notes: [] });
   const canon = (c, o) => JSON.stringify(c.fromRow(c.toRow(o, '', 0)));
   const down = new Set();   // opcjonalne tabele, których jeszcze nie ma w bazie (plany lekcji, listy)
   const missingTable = (e, table) => Boolean(e) && (e.message || '').includes(table) && /(schema cache|does not exist|relation|Could not find)/i.test(e.message || '');
@@ -170,6 +176,7 @@ const Cloud = (() => {
       if (c.optional && down.has(table)) continue;   // tabeli jeszcze nie ma w bazie
       if (name === 'school' && (!isChild || isCareHome())) continue;   // plan lekcji wysyła tylko dziecko (rodzic ma wgląd)
       if ((name === 'lists' || name === 'listItems') && isCareHome()) continue;   // listy tylko w domu rodzinnym
+      if (name === 'notes' && isCareHome()) continue;   // notatki tylko w domu rodzinnym
       if (name === 'meds' && isChild) continue;   // leki zmienia tylko rodzic/opiekun
       const snap = snapshot[name] || {};
       const all = new Map((state[name] || []).map((o, i) => [o.id, { o, i }]));
@@ -255,6 +262,13 @@ const Cloud = (() => {
         if (missingTable(le, 'lists') || missingTable(le, 'list_items')) { down.add('lists'); down.add('list_items'); } else throw le;
       } else { lists = la.data.map(COLS.lists.fromRow); listItems = li.data.map(COLS.listItems.fromRow); }
     }
+    // notatki: gdy tabeli jeszcze nie ma, zachowaj lokalne i nie przerywaj synchronizacji
+    let notes = (state.notes || []).slice();
+    if (!isCareHome()) {
+      const nt = await sb.from('notes').select('*').eq('household_id', hid).order('pos').order('id');
+      if (nt.error) { if (missingTable(nt.error, 'notes')) down.add('notes'); else throw nt.error; }
+      else notes = nt.data.map(COLS.notes.fromRow);
+    }
     const md = await sb.from('meds').select('*').eq('household_id', hid).order('pos').order('id');
     if (md.error) throw md.error;
     const meds = md.data.map(COLS.meds.fromRow);
@@ -266,6 +280,7 @@ const Cloud = (() => {
       meds,
       lists,
       listItems,
+      notes,
     };
   }
 

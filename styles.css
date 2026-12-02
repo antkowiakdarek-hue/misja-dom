@@ -404,3 +404,6 @@ nav button[aria-current="page"] svg { stroke-width: 2.2; }
 .pc-body small { color: var(--muted); font-size: .85rem; }
 .pbar { display: block; height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; margin-top: 3px; }
 .pbar i { display: block; height: 100%; border-radius: 99px; background: var(--c); }
+
+/* notatki: jedno duze pole tekstowe */
+textarea.note-body { width: 100%; box-sizing: border-box; min-height: 52vh; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; font: inherit; line-height: 1.45; resize: vertical; }

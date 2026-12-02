@@ -40,7 +40,9 @@ let draftSample = true;
 const savedMode = (() => { try { return localStorage.getItem('po-rowno-mode'); } catch (e) { return ''; } })();
 let medsMode = savedMode === 'meds';    // zakładka u góry "Leki: bliska osoba"
 let listsMode = savedMode === 'lists';  // zakładka u góry "Listy" (wspólne listy, np. zakupy)
+let notesMode = savedMode === 'notes';  // zakładka u góry / na dolnej listwie: Notatki (jedno pole tekstowe, np. wspólne hasła)
 let openListId = null;                  // otwarta lista (null = przegląd list)
+let openNoteId = null;                  // otwarta notatka (null = przegląd notatek)
 
 function load() {
   try {
@@ -59,10 +61,11 @@ function load() {
       s.lists = Array.isArray(s.lists) ? s.lists : [];
       s.listItems = Array.isArray(s.listItems) ? s.listItems : [];
       s.listItems.forEach((it, i) => { if (typeof it.pos !== 'number') it.pos = i; });
+      s.notes = Array.isArray(s.notes) ? s.notes : [];
       return s;
     }
   } catch (e) { /* brak danych lub brak dostępu do localStorage */ }
-  return { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [] };
+  return { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [], notes: [] };
 }
 function saveLocal() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* tryb prywatny */ }
@@ -1114,8 +1117,8 @@ function cancelSpaceButton() {
     h('button', { class: 'btn ghost small', onclick: () => Spaces.removeActive() }, T('Anuluj i wróć')));
 }
 /* Przełącznik przestrzeni (Dom | Mama: leki) u góry ekranu. */
-function setMode(m) {   // m: '' (dom), 'meds' albo 'lists'
-  medsMode = m === 'meds'; listsMode = m === 'lists';
+function setMode(m) {   // m: '' (dom), 'meds', 'lists' albo 'notes'
+  medsMode = m === 'meds'; listsMode = m === 'lists'; notesMode = m === 'notes';
   try { if (m) localStorage.setItem('po-rowno-mode', m); else localStorage.removeItem('po-rowno-mode'); } catch (e) { /* nic */ }
 }
 const setMedsMode = (on) => setMode(on ? 'meds' : '');
@@ -1129,10 +1132,11 @@ function spaceSwitcher() {
   const first = (fam.find((x) => x.id === Spaces.active) || fam[0]).id;
   if (onFamily && fam.length <= 1) return null;   // jeden dom: Listy i Leki są na dolnej listwie
   return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Przestrzeń') },
-    fam.map((s, i) => h('button', { 'aria-pressed': String(onFamily && s.id === Spaces.active && !medsMode && !listsMode), onclick: () => toFamily(s.id, '') },
+    fam.map((s, i) => h('button', { 'aria-pressed': String(onFamily && s.id === Spaces.active && !medsMode && !listsMode && !notesMode), onclick: () => toFamily(s.id, '') },
       fam.length > 1 ? `${T('Dom')} ${i + 1}` : T('Dom'))),
     // wspólne listy (zakupy itp.) domu
     h('button', { 'aria-pressed': String(onFamily && listsMode), onclick: () => toFamily(first, 'lists') }, T('Listy')),
+    h('button', { 'aria-pressed': String(onFamily && notesMode), onclick: () => toFamily(first, 'notes') }, T('Notatki')),
     // jedna zakładka na leki: domownicy i osoby spoza domu (te mają własne przestrzenie, do których wchodzi się z tej zakładki)
     h('button', { 'aria-pressed': String(!onFamily || medsMode), onclick: () => toFamily(first, 'meds') }, T('Leki')));
 }
@@ -1280,7 +1284,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-02-z';
+const APP_VERSION = '2026-12-03-a';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1739,7 +1743,7 @@ function renderHome() {
   const input = h('input', { type: 'text', id: 'h-name', maxlength: 24, placeholder: T('Imię nowego domownika'), autocomplete: 'off' });
   const roleSel = h('select', { id: 'h-role', 'aria-label': T('Rola') }, ROLE_OPTS.map(([v, l]) => h('option', { value: v, selected: v === 'child' }, l)));
   return h('section', {},
-    h('h1', {}, CARE ? T('Ustawienia') : T('Dom')),
+    h('h1', {}, T('Ustawienia')),
     h('p', { class: 'sub' }, parent ? (CARE ? T('Osoby, kody i ustawienia.') : T('Domownicy i ustawienia.')) : T('Twoje urządzenie i ustawienia.')),
     cloudSection(),
     pushSection(),
@@ -1763,7 +1767,7 @@ function renderHome() {
     parent && h('h2', {}, T('Dane')),
     parent && h('button', { class: 'btn danger', onclick: () => confirmDelete(
       T('Wszystkie dane (domownicy, zadania, historia) zostaną skasowane z tego urządzenia.'), () => {
-        state = { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [] }; save(); tab = 'tasks'; render();
+        state = { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [], notes: [] }; save(); tab = 'tasks'; render();
       }) }, T('Usuń wszystkie dane')),
     infoSection());
 }
@@ -2071,11 +2075,108 @@ function renderLists() {
   return l ? renderListView(l) : renderListsOverview();
 }
 
+/* ---------- notatki (jedno pole tekstowe, np. wspólne hasła) ---------- */
+/* Notatka ma tę samą widoczność co lista: dla wszystkich domowników albo tylko dla autora i wskazanych osób (baza ukrywa ją przed resztą,
+   także przed rodzicami). Treść zmienia każdy, kto notatkę widzi; nazwę i usunięcie autor albo rodzic. Zapis treści jest automatyczny. */
+const noteOf = (id) => (state.notes || []).find((n) => n.id === id) || null;
+let notesFilter = '';   // kafelek jak w listach: '' = Wszyscy, inaczej id osoby; własny kafelek = tylko dla mnie
+function ensureNotes() { state.notes = state.notes || []; }
+function noteForm(note, audience = '') {
+  const input = h('input', { type: 'text', id: 'note-name', maxlength: '80', value: note ? note.title : '', placeholder: T('np. Hasła'), required: true, autocomplete: 'off' });
+  const withWho = !note && audience ? member(audience) : null;
+  openDialog(note ? T('Zmień nazwę notatki') : T('Nowa notatka'),
+    h('form', { onsubmit: (e) => {
+      e.preventDefault();
+      const title = input.value.trim();
+      if (!title) return;
+      ensureNotes();
+      if (note) note.title = title;
+      else { const n = { id: uid(), title, body: '', by: meId(), people: audience ? [audience] : [], editBy: meId(), at: Date.now() }; state.notes.push(n); openNoteId = n.id; }
+      save(); closeDialog(); render(); window.scrollTo(0, 0);
+    } },
+    h('label', { for: 'note-name' }, T('Nazwa notatki')), input,
+    !note && h('p', { class: 'sub hint' }, !audience ? T('Notatka dla wszystkich domowników.')
+      : audience === meId() ? T('Notatka tylko dla Ciebie.')
+        : T('Notatka tylko dla Ciebie i: {name}. Reszta domu, także rodzice, jej nie widzi.', { name: withWho ? withWho.name : '?' })),
+    h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz')))));
+  input.focus();
+}
+function deleteNote(n) {
+  confirmDelete(T('Usunąć notatkę „{name}” razem z całą treścią?', { name: n.title }), () => {
+    state.notes = state.notes.filter((x) => x.id !== n.id);
+    openNoteId = null; save(); render();
+  });
+}
+function renderNotesOverview() {
+  const people = listPeople();
+  const tiled = people.length > 1;
+  if (!tiled || (notesFilter && !people.some((m) => m.id === notesFilter))) notesFilter = '';
+  const mine = state.notes.filter(listVisible);
+  const countFor = (aud) => mine.filter((n) => listAudience(n) === aud).length;
+  const tile = (id, name, color, label) => { const c = countFor(id); return avatarBtn({ name: id && id === meId() ? `${name} ${T('(ja)')}` : name, color, label, count: c,
+    aria: `${name}: ${c ? T('Notatki: {n}', { n: c }) : T('Brak notatek')}`, pressed: notesFilter === id, onclick: () => { notesFilter = id; render(); } }); };
+  const shown = tiled ? mine.filter((n) => listAudience(n) === notesFilter) : mine;
+  const aud = tiled ? notesFilter : '';
+  const who_ = aud ? member(aud) : null;
+  return h('section', {},
+    h('h1', {}, T('Notatki')),
+    h('p', { class: 'sub' }, !aud ? T('Wspólne notatki domu, np. hasła. Każdy domownik może je czytać i zmieniać.')
+      : aud === meId() ? T('Notatki tylko dla Ciebie.')
+        : T('Notatki tylko dla Ciebie i: {name}. Reszta domu, także rodzice, ich nie widzi.', { name: who_ ? who_.name : '?' })),
+    tiled && h('div', { class: 'avs', role: 'group', 'aria-label': T('Filtr osoby') },
+      tile('', T('Wszyscy'), themeColor(), T('Wsz.')),
+      people.map((m) => tile(m.id, m.name, m.color, initialOf(m.name)))),
+    !shown.length && h('div', { class: 'empty' }, T('Nie ma jeszcze żadnej notatki.')),
+    shown.map((n) => {
+      const ed = member(n.editBy);
+      return h('div', { class: 'card' },
+        h('button', { class: 'body', onclick: () => { openNoteId = n.id; render(); window.scrollTo(0, 0); } },
+          h('div', { class: 'title' }, n.title),
+          h('div', { class: 'meta' }, n.body ? (n.at ? T('Zmieniono: {when}', { when: new Date(n.at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) + (ed ? ', ' + ed.name : '') }) : T('Notatka')) : T('Pusta notatka'))),
+        h('span', { 'aria-hidden': 'true' }, '›'));
+    }),
+    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => noteForm(null, aud) }, T('+ Nowa notatka')));
+}
+function renderNoteView(n) {
+  const area = h('textarea', { id: 'note-body', class: 'note-body', rows: '14', maxlength: '20000', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off',
+    placeholder: T('Wpisz tutaj treść notatki…'), 'aria-label': n.title });
+  area.value = n.body || '';
+  const stat = h('span', { class: 'sub', 'aria-live': 'polite' }, '');
+  let timer = null;
+  const commit = () => {
+    clearTimeout(timer); timer = null;
+    if (area.value === (n.body || '')) return;
+    n.body = area.value; n.at = Date.now(); n.editBy = meId();
+    save(); stat.textContent = T('Zapisano');
+  };
+  area.addEventListener('input', () => { stat.textContent = ''; clearTimeout(timer); timer = setTimeout(commit, 700); });
+  area.addEventListener('blur', commit);
+  const ed = member(n.editBy);
+  return h('section', {},
+    h('button', { class: 'btn ghost small', onclick: () => { commit(); openNoteId = null; render(); } }, '← ' + T('Notatki')),
+    h('h1', { style: 'margin-top:10px' }, n.title),
+    h('p', { class: 'sub' }, n.at ? T('Ostatnia zmiana: {name}', { name: ed ? ed.name : '?' }) : T('Notatka jest pusta.'),
+      listWith(n) ? ' · 🔒 ' + T('z: {name}', { name: listWith(n) }) : null),
+    area,
+    h('div', { class: 'row wrap', style: 'margin-top:10px;align-items:center' },
+      h('button', { class: 'btn ghost small', onclick: () => { commit(); copyText(n.body || ''); } }, T('Kopiuj całość')), stat),
+    h('p', { class: 'sub hint', style: 'margin-top:14px' }, T('Zapisuje się samo. Notatka jest przechowywana w chmurze razem z resztą danych domu, ale nie jest szyfrowana osobnym hasłem.')),
+    h('div', { class: 'row wrap', style: 'margin-top:18px' },
+      canManageList(n) && h('button', { class: 'btn ghost small', onclick: () => { commit(); noteForm(n); } }, T('Zmień nazwę')),
+      canManageList(n) && h('button', { class: 'btn danger small', onclick: () => deleteNote(n) }, T('Usuń notatkę'))));
+}
+function renderNotes() {
+  ensureNotes();
+  const n = openNoteId && noteOf(openNoteId);
+  if (openNoteId && (!n || !listVisible(n))) openNoteId = null;
+  return n ? renderNoteView(n) : renderNotesOverview();
+}
 /* Ikony dolnej listwy: jeden zestaw (kreska, zaokrąglone końce). */
 const NAV_ICONS = {
   tasks: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M8 12.5l2.7 2.7L16 9.5' }]],
   plan: [['rect', { x: 4, y: 5, width: 16, height: 15, rx: 3 }], ['path', { d: 'M4 10h16M9 3v4M15 3v4' }]],
   lists: [['path', { d: 'M9 6h11M9 12h11M9 18h11' }], ['circle', { cx: 4.5, cy: 6, r: 1 }], ['circle', { cx: 4.5, cy: 12, r: 1 }], ['circle', { cx: 4.5, cy: 18, r: 1 }]],
+  notes: [['path', { d: 'M6 3h9l4 4v14H6z' }], ['path', { d: 'M14 3v5h5M9 13h7M9 17h7' }]],
   meds: [['rect', { x: 3, y: 9, width: 18, height: 7, rx: 3.5, transform: 'rotate(-35 12 12.5)' }], ['path', { d: 'M9.3 8.2l5.4 7.6' }]],
   more: [['circle', { cx: 5.5, cy: 12, r: 1.2 }], ['circle', { cx: 12, cy: 12, r: 1.2 }], ['circle', { cx: 18.5, cy: 12, r: 1.2 }]],
   home: [['path', { d: 'M4 11l8-7 8 7v9H4z' }], ['path', { d: 'M10 20v-6h4v6' }]],
@@ -2084,41 +2185,44 @@ const NAV_ICONS = {
 function navIcon(name) {
   return h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, (NAV_ICONS[name] || []).map(([tag, attrs]) => h(tag, attrs)));
 }
-let lastMore = 'stats';   // co pokazuje "Więcej": Podział albo Dom (ustawienia)
-/* Przełącznik u góry ekranów z "Więcej": Podział | Dom. */
+let lastMore = 'plan';   // co pokazuje "Więcej": Plan, Podział albo Ustawienia
+/* Przełącznik u góry ekranów z "Więcej": Plan | Podział | Ustawienia. */
 function moreSwitcher() {
   const go = (t) => { tab = t; lastMore = t; render(); window.scrollTo(0, 0); };
   return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Więcej') },
+    h('button', { 'aria-pressed': String(tab === 'plan'), onclick: () => go('plan') }, T('Plan')),
     h('button', { 'aria-pressed': String(tab === 'stats'), onclick: () => go('stats') }, T('Podział')),
-    h('button', { 'aria-pressed': String(tab === 'home'), onclick: () => go('home') }, T('Dom')));
+    h('button', { 'aria-pressed': String(tab === 'home'), onclick: () => go('home') }, T('Ustawienia')));
 }
 function renderNav() {
-  const adult = isParent() && !CARE;   // rodzic w domu: Dziś, Plan, Listy, Leki, Więcej
-  const items = [['tasks', 'tasks', T('Dziś')], ['plan', 'plan', T('Plan')]];
-  if (CARE) items.push(['stock', 'meds', T('Leki')]);   // w przestrzeni osoby spoza domu: jej własne leki
-  else if (adult) items.push(['lists', 'lists', T('Listy')], ['meds', 'meds', T('Leki')]);
-  else items.push(['lists', 'lists', T('Listy')]);   // dziecko: listy na dolnej listwie
+  const adult = isParent() && !CARE;   // rodzic w domu: Dziś, Listy, Notatki, Leki, Więcej (Plan, Podział, Ustawienia)
+  const items = [['tasks', 'tasks', T('Dziś')]];
+  if (CARE) items.push(['plan', 'plan', T('Plan')], ['stock', 'meds', T('Leki')]);   // w przestrzeni osoby spoza domu: jej własne leki
+  else if (adult) items.push(['lists', 'lists', T('Listy')], ['notes', 'notes', T('Notatki')], ['meds', 'meds', T('Leki')]);
+  else items.push(['plan', 'plan', T('Plan')], ['lists', 'lists', T('Listy')], ['notes', 'notes', T('Notatki')]);   // dziecko: Plan, Listy, Notatki na dolnej listwie
   if (adult) items.push(['more', 'more', T('Więcej')]);
   else items.push(['home', CARE ? 'settings' : 'home', CARE ? T('Ustawienia') : T('Dom')]);
   return items.map(([id, icon, label]) => {
-    const inMode = medsMode || listsMode;
+    const inMode = medsMode || listsMode || notesMode;
     const current = id === 'meds' ? medsMode
       : id === 'lists' && adult ? listsMode
-      : id === 'more' ? !inMode && (tab === 'stats' || tab === 'home')
+      : id === 'notes' && adult ? notesMode
+      : id === 'more' ? !inMode && (tab === 'plan' || tab === 'stats' || tab === 'home')
       : !inMode && tab === id;
     return h('button', { 'aria-current': current ? 'page' : null, onclick: () => {
       if (id === 'meds') setMode('meds');
       else if (id === 'lists' && adult) { setMode('lists'); openListId = null; }
+      else if (id === 'notes' && adult) { setMode('notes'); openNoteId = null; }
       else {
         if (inMode) setMode('');
         tab = id === 'more' ? lastMore : id;
         if (id === 'lists') openListId = null;
+        if (id === 'notes') openNoteId = null;
       }
       render(); window.scrollTo(0, 0);
     } }, navIcon(icon), h('span', {}, label));
   });
 }
-
 function render() {
   if (listDragging) return;   // trwa przesuwanie pozycji na liście: nie niszcz przesuwanego elementu (po upuszczeniu i tak przerysujemy)
   const app = document.getElementById('app');
@@ -2140,17 +2244,23 @@ function render() {
     nav.replaceChildren(...renderNav());
     return;
   }
+  if (notesMode && isParent() && !CARE) {   // zakładka Notatki (rodzic): dolna listwa zostaje
+    app.replaceChildren(...[spaceSwitcher(), renderNotes()].filter(Boolean));
+    nav.hidden = false;
+    nav.replaceChildren(...renderNav());
+    return;
+  }
   if (listsMode && isParent() && !CARE) {   // zakładka u góry "Listy": wspólne listy domu, dolna listwa zostaje
     app.replaceChildren(...[spaceSwitcher(), renderLists()].filter(Boolean));
     nav.hidden = false;
     nav.replaceChildren(...renderNav());
     return;
   }
-  if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && (!isParent() || !CARE)) || (tab === 'lists' && (CARE || isParent()))) tab = 'tasks';
+  if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && (!isParent() || !CARE)) || ((tab === 'lists' || tab === 'notes') && (CARE || isParent()))) tab = 'tasks';
   nav.hidden = false;
-  if (tab === 'stats' || tab === 'home') lastMore = tab;
-  const view = tab === 'lists' ? renderLists() : tab === 'stats' ? renderStats() : tab === 'stock' ? renderStock() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks();
-  const head = isParent() && !CARE && (tab === 'stats' || tab === 'home') ? moreSwitcher() : spaceSwitcher();
+  if (tab === 'stats' || tab === 'home' || (tab === 'plan' && isParent() && !CARE)) lastMore = tab;
+  const view = tab === 'lists' ? renderLists() : tab === 'notes' ? renderNotes() : tab === 'stats' ? renderStats() : tab === 'stock' ? renderStock() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks();
+  const head = isParent() && !CARE && (tab === 'plan' || tab === 'stats' || tab === 'home') ? moreSwitcher() : spaceSwitcher();
   app.replaceChildren(...[head, view].filter(Boolean));
   nav.replaceChildren(...renderNav());
 }
@@ -2184,11 +2294,11 @@ function render() {
 })();
 
 /* ---------- start ---------- */
-const idle = () => { const a = document.activeElement; return !document.hidden && !dlg.open && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT')); };
+const idle = () => { const a = document.activeElement; return !document.hidden && !dlg.open && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA')); };
 Cloud.onUpdate = (statusOnly) => {
   if (statusOnly && tab !== 'home') return;
   const a = document.activeElement;
-  if (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && !dlg.open) return;   // nie psuj pisania
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA') && !dlg.open) return;   // nie psuj pisania
   render();
 };
 if (pruneOld()) save();
