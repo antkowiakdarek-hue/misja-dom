@@ -1284,7 +1284,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-03-b';
+const APP_VERSION = '2026-12-03-c';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';

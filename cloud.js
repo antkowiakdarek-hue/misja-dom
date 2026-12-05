@@ -207,7 +207,9 @@ const Cloud = (() => {
         });
       }
       if (up.length) {
-        let { error } = await sb.from(table).upsert(up);
+        // wpisy historii nigdy się nie zmieniają: ponowne wysłanie tego samego wpisu (np. po zerwanym połączeniu) ma być pominięte, a nie traktowane jako zmiana (dziecko nie ma prawa zmieniać wierszy historii)
+        const upOpts = name === 'log' ? { onConflict: 'id', ignoreDuplicates: true } : undefined;
+        let { error } = await sb.from(table).upsert(up, upOpts);
         // baza bez nowych kolumn (jeszcze nie zaktualizowana): zapisz bez nich zamiast psuć synchronizację
         // usuwamy po jednej brakującej kolumnie (z komunikatu błędu), żeby reszta nowych pól nadal się zapisywała
         const optional = ['skip_dates', 'proposed_by', 'status', 'transfer_of', 'transfer_day', 'med_id', 'end_date', 'created_by', 'simple'];   // celowo bez 'members': brak tej kolumny ujawniłby prywatną listę, więc lepiej pokazać błąd
@@ -215,7 +217,7 @@ const Cloud = (() => {
           const col = optional.find((k) => (error.message || '').includes(k) && up.some((r) => k in r));
           if (!col) break;
           up.forEach((r) => { delete r[col]; });
-          ({ error } = await sb.from(table).upsert(up));
+          ({ error } = await sb.from(table).upsert(up, upOpts));
         }
         if (error && c.optional && missingTable(error, table)) { down.add(table); continue; }   // brak tabeli w bazie (jeszcze bez poprawki SQL)
         if (error) throw error;
