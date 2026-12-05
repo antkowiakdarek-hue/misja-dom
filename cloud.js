@@ -169,6 +169,7 @@ const Cloud = (() => {
   /* ---------- wysyłanie i pobieranie ---------- */
   async function push() {
     const hid = meta.householdId;
+    let rejected = 0;   // ile lokalnych zmian baza odrzuciła na stałe (ich cel zniknął albo przestał być widoczny)
     for (const [name, c] of Object.entries(COLS)) {
       const isChild = api.role === 'child';
       const table = c.table || name;
@@ -209,6 +210,16 @@ const Cloud = (() => {
           return selfTask || (p.status === 'pending' && (p.proposedBy === api.me || p.assignee === api.me));
         });
       }
+      if (name === 'notes' && up.length) {
+        // notatka znana z ostatniej synchronizacji: wysyłamy tylko zmianę istniejącego wiersza, więc edycja po usunięciu notatki przez kogoś innego jej nie wskrzesza
+        // (nowe notatki idą zwykłym zapisem poniżej; zmiana wiersza, którego już nie widać, nic nie zmienia, a po pobraniu zostaje stan z bazy)
+        for (const r of up.filter((x) => snap[x.id])) {
+          const { id: rid, ...rest } = r;
+          const { error } = await sb.from(table).update(rest).eq('id', rid);
+          if (error) throw error;
+        }
+        for (let k = up.length - 1; k >= 0; k--) if (snap[up[k].id]) up.splice(k, 1);
+      }
       if (up.length) {
         // wpisy historii nigdy się nie zmieniają: ponowne wysłanie tego samego wpisu (np. po zerwanym połączeniu) ma być pominięte, a nie traktowane jako zmiana (dziecko nie ma prawa zmieniać wierszy historii)
         const upOpts = name === 'log' ? { onConflict: 'id', ignoreDuplicates: true } : undefined;
@@ -223,6 +234,25 @@ const Cloud = (() => {
           ({ error } = await sb.from(table).upsert(up, upOpts));
         }
         if (error && c.optional && missingTable(error, table)) { down.add(table); continue; }   // brak tabeli w bazie (jeszcze bez poprawki SQL)
+        // zmiana dotyczy czegoś, co w międzyczasie zniknęło albo przestało być widoczne (lista usunięta przez rodzica, notatka ukryta, propozycja już rozpatrzona):
+        // baza odrzuca taki wiersz na stałe (42501 brak uprawnień, 23503 brak listy), więc zamiast blokować całą synchronizację na zawsze odrzucamy tylko te wiersze;
+        // po pobraniu zostaje stan z bazy
+        const gone = (e) => Boolean(e) && (e.code === '42501' || e.code === '23503');
+        if (error && gone(error) && (name === 'lists' || name === 'listItems' || name === 'notes' || (isChild && name === 'tasks'))) {
+          const bad = [];
+          for (const row of up) {
+            const r = await sb.from(table).upsert(row, upOpts);
+            if (r.error) { if (gone(r.error)) bad.push(row.id); else throw r.error; }
+          }
+          if (bad.length) {
+            state[name] = (state[name] || []).filter((o) => !bad.includes(o.id));
+            if (name === 'lists') state.listItems = (state.listItems || []).filter((o) => !bad.includes(o.listId));
+            for (const id of bad) cur.delete(id);
+            rejected += bad.length;
+            saveLocal();
+          }
+          error = null;
+        }
         if (error) throw error;
       }
       for (const id of accepts) {
@@ -237,6 +267,7 @@ const Cloud = (() => {
       snapshot[name] = next;
     }
     write(SNAP_KEY, snapshot);
+    return rejected;
   }
   async function pull() {
     const hid = meta.householdId;
@@ -299,7 +330,7 @@ const Cloud = (() => {
       if (!channel) subscribe();
       if (!snapshot) snapshot = snapOf(emptyState());
       for (const n of Object.keys(COLS)) snapshot[n] = snapshot[n] || {};   // starsze zapisane migawki bez planów lekcji
-      await push();
+      const rejectedRows = await push();
       const before = snapStr(snapOf(state));
       const remote = await pull();
       if (snapStr(snapOf(state)) !== before) { scheduleSync(50); return; }   // użytkownik coś zmienił w trakcie
@@ -308,7 +339,7 @@ const Cloud = (() => {
       if (changed) { state = remote; saveLocal(); }
       snapshot = rs;
       write(SNAP_KEY, snapshot);   // migawka zapisana zaraz po stanie, przed odświeżeniem ekranu: błąd rysowania nie może zostawić migawki w tyle (to powodowało ponowne wysyłanie cudzych wierszy)
-      if (changed) api.onUpdate(false);
+      if (changed || rejectedRows) api.onUpdate(false);
       api.lastError = '';
       setStatus('online');
     } catch (e) {
