@@ -188,6 +188,9 @@ const Cloud = (() => {
       let cur = all;
       let accepts = [];
       if (isChild && name === 'school') cur = new Map([...all].filter(([id]) => id === api.me));   // tylko własny plan
+      // dziecko wysyła tylko to, co samo utworzyło: cudzych list i wpisów historii baza nie pozwala mu zmieniać (ponowne wysłanie takiego wiersza zawiesza całą synchronizację)
+      if (isChild && name === 'log') cur = new Map([...all].filter(([, v]) => v.o.memberId === api.me));
+      if (isChild && name === 'lists') cur = new Map([...all].filter(([, v]) => v.o.by === api.me));
       if (isChild && name === 'tasks') {
         cur = new Map([...all].filter(([, v]) => ownPending(v.o)));
         // potwierdzone przeze mnie zadania skierowane do mnie (wysyłamy tylko zmianę statusu)
@@ -301,9 +304,11 @@ const Cloud = (() => {
       const remote = await pull();
       if (snapStr(snapOf(state)) !== before) { scheduleSync(50); return; }   // użytkownik coś zmienił w trakcie
       const rs = snapOf(remote);
-      if (snapStr(rs) !== before) { state = remote; saveLocal(); api.onUpdate(false); }
+      const changed = snapStr(rs) !== before;
+      if (changed) { state = remote; saveLocal(); }
       snapshot = rs;
-      write(SNAP_KEY, snapshot);
+      write(SNAP_KEY, snapshot);   // migawka zapisana zaraz po stanie, przed odświeżeniem ekranu: błąd rysowania nie może zostawić migawki w tyle (to powodowało ponowne wysyłanie cudzych wierszy)
+      if (changed) api.onUpdate(false);
       api.lastError = '';
       setStatus('online');
     } catch (e) {
