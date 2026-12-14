@@ -411,3 +411,6 @@ textarea.note-body { width: 100%; box-sizing: border-box; min-height: 52vh; padd
 /* wybor osob dla listy lub notatki */
 .pick { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 1rem; margin: 6px 0; min-height: 40px; }
 .pick input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+
+/* konto: komunikat pod polem w oknie logowania */
+.fielderr { color: var(--danger); min-height: 1.2em; margin: 6px 0 0; }

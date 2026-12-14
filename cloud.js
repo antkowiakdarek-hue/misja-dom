@@ -441,6 +441,62 @@ const Cloud = (() => {
     api.onUpdate(false);
   };
 
+  /* ---------- konto z e-mailem: logowanie kodem z wiadomości ---------- */
+  /* Konto anonimowe zamienia się w stałe z tym samym user_id, więc dom, zadania i historia zostają na miejscu. */
+  api.account = async () => {
+    try {
+      await ensureClient();
+      const { data } = await sb.auth.getSession();
+      const u = data && data.session && data.session.user;
+      return u ? { email: u.email || '', anonymous: Boolean(u.is_anonymous) || !u.email } : null;
+    } catch (e) { return null; }
+  };
+  /* mode 'link' = zabezpiecz to konto adresem e-mail; 'login' = zaloguj się na istniejące konto (np. na nowym telefonie) */
+  api.emailStart = async (email, mode) => {
+    await ensureClient();
+    const addr = String(email || '').trim().toLowerCase();
+    const r = mode === 'login'
+      ? await sb.auth.signInWithOtp({ email: addr, options: { shouldCreateUser: false } })
+      : await sb.auth.updateUser({ email: addr });
+    if (r.error) throw r.error;
+  };
+  api.emailVerify = async (email, token, mode) => {
+    await ensureClient();
+    const { error } = await sb.auth.verifyOtp({ email: String(email || '').trim().toLowerCase(), token: String(token || '').replace(/\s+/g, ''), type: mode === 'login' ? 'email' : 'email_change' });
+    if (error) throw error;
+    accessChecked = false;
+  };
+  /* Domy przypisane do zalogowanego konta (z tego, co baza pozwala odczytać): [{householdId, role, memberId, kind, code, childCode}] */
+  api.restoreHomes = async () => {
+    await ensureClient();
+    const { data: rows, error } = await sb.from('household_users').select('household_id, role, member_id');
+    if (error) throw error;
+    const out = [];
+    for (const r of rows || []) {
+      const k = await sb.rpc('household_kind', { hid: r.household_id });
+      let codes = {};
+      if (r.role === 'parent') { const c = await sb.rpc('household_codes', { hid: r.household_id }); if (!c.error && c.data) codes = c.data; }
+      out.push({ householdId: r.household_id, role: r.role, memberId: r.member_id || '', kind: !k.error && k.data === 'care' ? 'care' : 'family', code: codes.code || '', childCode: codes.child_code || '' });
+    }
+    return out;
+  };
+  /* Przypisuje odzyskane domy do przestrzeni tego telefonu (pusta przestrzeń tego samego rodzaju albo nowa); zwraca, ile domów dodano. Strona musi zostać potem przeładowana. */
+  api.attachHomes = (homes) => {
+    let added = 0, firstId = '';
+    const attached = new Set(Spaces.list.map((s) => (metaOf(s.id) || {}).householdId).filter(Boolean));
+    for (const h of homes) {
+      if (attached.has(h.householdId)) continue;
+      let sp = Spaces.list.find((s) => s.kind === h.kind && !(metaOf(s.id) || {}).householdId);
+      const id = sp ? sp.id : Spaces.addQuiet(h.kind);
+      write(Spaces.key('po-rowno-cloud-v1', id), { householdId: h.householdId, role: h.role, code: h.code, childCode: h.childCode, memberId: h.memberId, kind: h.kind });
+      try { localStorage.removeItem(Spaces.key('po-rowno-snap-v1', id)); localStorage.removeItem(Spaces.key('po-rowno-v1', id)); } catch (e) { /* nic */ }
+      attached.add(h.householdId); added++;
+      if (!firstId) firstId = id;
+    }
+    if (firstId) { const fam = Spaces.list.find((s) => s.kind === 'family' && (metaOf(s.id) || {}).householdId); Spaces.activateQuiet(fam ? fam.id : firstId); }
+    return added;
+  };
+
   api.init = () => {
     window.addEventListener('online', () => scheduleSync(0));
     document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleSync(0); });

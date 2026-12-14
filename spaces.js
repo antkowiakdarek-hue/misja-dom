@@ -36,6 +36,10 @@ const Spaces = (() => {
       data.list = data.list.filter((x) => x.id !== id);
       data.active = 'main'; save(); location.reload();
     },
+    /* Dodaje przestrzeń bez przeładowania strony (przy odtwarzaniu domów z konta); zwraca jej id. */
+    addQuiet(kind) { const id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); data.list.push({ id, kind, name: '' }); save(); return id; },
+    setKindOf(id, kind) { const x = data.list.find((s) => s.id === id); if (x && x.kind !== kind) { x.kind = kind; save(); } },
+    activateQuiet(id) { if (data.list.some((x) => x.id === id)) { data.active = id; save(); } },
     use(id) { if (id !== data.active && data.list.some((x) => x.id === id)) { data.active = id; save(); location.reload(); } },
   };
 })();

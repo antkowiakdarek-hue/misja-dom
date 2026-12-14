@@ -604,7 +604,7 @@ function onDone(task) {
   if (!isParent()) {
     const me = meId();
     if (me) return complete(task, me);
-    return notice(T('Kim jesteś?'), T('Wybierz swój profil w zakładce Dom, żeby odhaczać zadania.'));
+    return notice(T('Kim jesteś?'), T('Wybierz swój profil w Ustawieniach, żeby odhaczać zadania.'));
   }
   if (task.assignee && member(task.assignee)) return complete(task, task.assignee);
   askWho(task);
@@ -1183,6 +1183,7 @@ function renderCareSetup() {
     Cloud.configured && h('div', { class: 'sub', style: 'margin-top:24px' },
       T('Opiekun już założył leki dla Ciebie?'), ' ',
       h('button', { class: 'btn ghost small', onclick: joinDialog }, T('Mam kod zaproszenia'))),
+    loginHint(),
     cancelSpaceButton());
 }
 
@@ -1215,7 +1216,7 @@ function chooseMeDialog() {
   const cands = state.members.filter((m) => Cloud.role !== 'child' || m.role === 'child');
   if (!cands.length) {
     return notice(T('Brak profili'), Cloud.role === 'child'
-      ? T('Poproś rodzica, żeby dodał Twoje imię w zakładce Dom.') : T('Najpierw dodaj domowników.'));
+      ? T('Poproś rodzica, żeby dodał Twoje imię w Ustawieniach.') : T('Najpierw dodaj domowników.'));
   }
   const chips = cands.map((m) => h('button', {
     type: 'button', class: 'chip' + (m.id === Cloud.me ? ' sug' : ''),
@@ -1250,6 +1251,105 @@ function codeCard(label, code) {
     h('div', { class: 'body' }, h('div', { class: 'sub' }, label), h('div', { class: 'code' }, code)),
     h('button', { class: 'btn ghost small', onclick: () => copyText(code) }, T('Kopiuj')));
 }
+/* ---------- konto z e-mailem (logowanie kodem z wiadomości) ---------- */
+let accountInfo = null;   // { email, anonymous } albo null, gdy telefon nie jest połączony z domem
+async function refreshAccount() {
+  if (!Cloud.configured || !Cloud.connected) { accountInfo = null; return; }
+  const a = await Cloud.account();
+  if (JSON.stringify(a) !== JSON.stringify(accountInfo)) { accountInfo = a; if (idle()) render(); }
+}
+function authError(e) {
+  const m = ((e && e.message) || '') + ' ' + ((e && e.code) || '');
+  if (/already (been )?registered|email_exists|already exists/i.test(m)) return T('Ten adres ma już konto. Zaloguj się nim na ekranie startowym (najpierw odłącz to urządzenie w Ustawieniach).');
+  if (/signups? not allowed|user not found|otp_disabled/i.test(m)) return T('Nie ma konta z tym adresem. Najpierw zabezpiecz konto e-mailem na telefonie, na którym masz dom.');
+  if (/rate limit|too many|over_email_send_rate_limit|security purposes/i.test(m)) return T('Wysłano za dużo wiadomości. Spróbuj ponownie za chwilę.');
+  if (/valid email|email address .* is invalid|unable to validate email/i.test(m)) return T('Nieprawidłowy adres e-mail.');
+  if (/expired|invalid|otp|token/i.test(m)) return T('Kod jest nieprawidłowy albo wygasł. Wyślij nowy.');
+  if (/sending|smtp|not authorized|confirmation email/i.test(m)) return T('Nie udało się wysłać wiadomości na ten adres. Spróbuj później albo użyj innego adresu.');
+  return friendlyError(e);
+}
+/* mode: 'link' = zabezpiecz obecne konto adresem e-mail; 'login' = zaloguj się na istniejące konto (ekran startowy) */
+function emailDialog(mode, email = '') {
+  const link = mode !== 'login';
+  const err = h('p', { class: 'sub fielderr', role: 'alert' });
+  const addr = h('input', { type: 'email', id: 'em-addr', value: email, autocomplete: 'email', autocapitalize: 'off', placeholder: T('np. anna@poczta.pl'), required: true });
+  const btn = h('button', { type: 'submit', class: 'btn' }, T('Wyślij kod'));
+  openDialog(link ? T('Zabezpiecz konto') : T('Zaloguj się'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      const v = addr.value.trim();
+      if (!v) return;
+      err.textContent = ''; btn.disabled = true;
+      try { await Cloud.emailStart(v, mode); emailCodeDialog(mode, v); } catch (x) { err.textContent = authError(x); btn.disabled = false; }
+    } },
+    h('p', { class: 'sub' }, link ? T('Wyślemy na ten adres kod z 6 cyframi. Wpiszesz go w następnym kroku. Hasło nie jest potrzebne.') : T('Wyślemy kod na adres, którym zabezpieczono konto. Hasło nie jest potrzebne.')),
+    h('label', { for: 'em-addr' }, T('Adres e-mail')), addr, err,
+    h('div', { class: 'actions' }, cancelBtn(), btn)));
+  addr.focus();
+}
+function emailCodeDialog(mode, email) {
+  const link = mode !== 'login';
+  const err = h('p', { class: 'sub fielderr', role: 'alert' });
+  const code = h('input', { type: 'text', id: 'em-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, placeholder: '123456', required: true, style: 'font-size:1.4rem;letter-spacing:.18em;text-align:center' });
+  const btn = h('button', { type: 'submit', class: 'btn' }, T('Potwierdź'));
+  openDialog(T('Wpisz kod z e-maila'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      const c = code.value.replace(/\s+/g, '');
+      if (c.length < 6) { err.textContent = T('Kod ma co najmniej 6 cyfr.'); return; }
+      err.textContent = ''; btn.disabled = true;
+      try { await Cloud.emailVerify(email, c, mode); } catch (x) { err.textContent = authError(x); btn.disabled = false; return; }
+      if (link) {
+        closeDialog(); await refreshAccount();
+        notice(T('Konto zabezpieczone'), T('Adres {email} jest teraz przypisany do tego konta. Na nowym telefonie zalogujesz się nim kodem z e-maila.', { email }));
+      } else finishLogin();
+    } },
+    h('p', { class: 'sub' }, T('Kod wysłaliśmy na adres {email}. Jeśli go nie widzisz, sprawdź folder ze spamem.', { email })),
+    h('label', { for: 'em-code' }, T('Kod z wiadomości')), code, err,
+    h('div', { class: 'row wrap', style: 'margin-top:8px' },
+      h('button', { type: 'button', class: 'btn ghost small', onclick: async () => {
+        err.textContent = '';
+        try { await Cloud.emailStart(email, mode); err.textContent = T('Wysłano nowy kod.'); } catch (x) { err.textContent = authError(x); }
+      } }, T('Wyślij ponownie')),
+      h('button', { type: 'button', class: 'btn ghost small', onclick: () => emailDialog(mode, email) }, T('Zmień adres'))),
+    h('div', { class: 'actions' }, cancelBtn(), btn)));
+  code.focus();
+}
+/* Po zalogowaniu na nowym telefonie: odtwarza domy przypisane do konta i przeładowuje aplikację. */
+async function finishLogin() {
+  openDialog(T('Szukam Twoich domów…'), h('p', { class: 'sub' }, T('Chwileczkę…')));
+  try {
+    const homes = await Cloud.restoreHomes();
+    if (!homes.length) return notice(T('Brak domów'), T('Do tego konta nie przypisano jeszcze żadnego domu. Załóż dom albo dołącz kodem zaproszenia.'));
+    const n = Cloud.attachHomes(homes);
+    if (!n) return notice(T('Zalogowano'), T('Wszystkie Twoje domy są już na tym telefonie.'));
+    location.reload();
+  } catch (e) { notice(T('Nie udało się'), friendlyError(e)); }
+}
+function accountSection() {
+  if (!Cloud.configured || !Cloud.connected || !accountInfo) return null;
+  if (accountInfo.anonymous) {
+    return [h('h2', {}, T('Konto')),
+      h('p', { class: 'sub' }, T('To konto nie ma adresu e-mail. Jeśli zmienisz telefon albo skasujesz dane aplikacji, dom trzeba będzie dołączać od nowa kodem.')),
+      h('button', { class: 'btn', onclick: () => emailDialog('link') }, T('Zabezpiecz konto e-mailem'))];
+  }
+  return [h('h2', {}, T('Konto')),
+    h('div', { class: 'card' }, h('div', { class: 'body' }, h('div', { class: 'sub' }, T('Zalogowano jako')), h('div', { class: 'title' }, accountInfo.email))),
+    h('p', { class: 'sub' }, T('Na nowym telefonie wystarczy zalogować się tym adresem: dostaniesz kod w wiadomości e-mail.'))];
+}
+const ACC_HINT_KEY = 'misja-dom-acc-hint';
+function accountBanner() {
+  if (!accountInfo || !accountInfo.anonymous || !isParent() || CARE) return null;
+  let at = 0; try { at = Number(localStorage.getItem(ACC_HINT_KEY)) || 0; } catch (e) { /* nic */ }
+  if (Date.now() - at < 7 * 864e5) return null;
+  return h('div', { class: 'note' }, h('b', {}, T('Zabezpiecz swoje konto')), ' ', T('adresem e-mail: odzyskasz dom po zmianie telefonu.'), ' ',
+    h('button', { class: 'btn small', onclick: () => emailDialog('link') }, T('Zabezpiecz')), ' ',
+    h('button', { class: 'btn ghost small', onclick: () => { try { localStorage.setItem(ACC_HINT_KEY, String(Date.now())); } catch (e) { /* nic */ } render(); } }, T('Później')));
+}
+function loginHint() {
+  return Cloud.configured && h('div', { class: 'sub', style: 'margin-top:10px' },
+    T('Masz już konto?'), ' ', h('button', { class: 'btn ghost small', onclick: () => emailDialog('login') }, T('Zaloguj się e-mailem')));
+}
 function cloudSection() {
   const title = h('h2', {}, CARE ? T('Połączenie z telefonem podopiecznego') : T('Wspólny dom'));
   if (!Cloud.configured) {
@@ -1280,11 +1380,11 @@ function cloudSection() {
       (st === 'error' || st === 'offline') && h('button', { class: 'btn ghost', onclick: () => Cloud.retry() }, T('Spróbuj ponownie')),
       st === 'noaccess' && h('button', { class: 'btn ghost', onclick: joinDialog }, T('Dołącz kodem')),
       h('button', { class: 'btn danger', onclick: () => confirmDelete(
-        T('To urządzenie przestanie się synchronizować i dostawać powiadomienia. Dane zostaną tu jako kopia lokalna.'),
+        T('To urządzenie przestanie się synchronizować i dostawać powiadomienia. Dane zostaną tu jako kopia lokalna.') + (accountInfo && !accountInfo.anonymous ? ' ' + T('Ten dom zniknie też z Twojego konta (dołączysz ponownie kodem).') : ''),
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-05-e';
+const APP_VERSION = '2026-12-14-a';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1429,6 +1529,7 @@ function renderSetup() {
     Cloud.configured && h('div', { class: 'sub', style: 'margin-top:24px' },
       T('Ktoś z domowników już założył dom?'), ' ',
       h('button', { class: 'btn ghost small', onclick: joinDialog }, T('Mam kod zaproszenia'))),
+    loginHint(),
     cancelSpaceButton());
 }
 
@@ -1682,6 +1783,7 @@ function renderTasks() {
       parent ? state.members.filter((m) => items.some((i) => !i.done && i.t.assignee === m.id)).map((m) => m.name) : []),
     parent && state.members.length > 1 && memberAvatars(allItems),
     schoolBanner(viewDay),
+    isToday && accountBanner(),
     !parent && !me && h('div', { class: 'note' }, T('Nie wybrano Twojego profilu.') + ' ',
       h('button', { class: 'btn small', onclick: chooseMeDialog }, T('Wybierz, kim jesteś'))),
     isToday && pendingForMe().length > 0 && h('div', { class: 'pending-block' },
@@ -1746,6 +1848,7 @@ function renderHome() {
     h('h1', {}, T('Ustawienia')),
     h('p', { class: 'sub' }, parent ? (CARE ? T('Osoby, kody i ustawienia.') : T('Domownicy i ustawienia.')) : T('Twoje urządzenie i ustawienia.')),
     cloudSection(),
+    accountSection(),
     pushSection(),
     CARE ? null : schoolSection(),
     parent && h('h2', {}, CARE ? T('Osoby') : T('Domownicy')),
@@ -2244,7 +2347,7 @@ function renderNav() {
   else if (adult) items.push(['lists', 'lists', T('Listy')], ['notes', 'notes', T('Notatki')], ['meds', 'meds', T('Leki')]);
   else items.push(['plan', 'plan', T('Plan')], ['lists', 'lists', T('Listy')], ['notes', 'notes', T('Notatki')]);   // dziecko: Plan, Listy, Notatki na dolnej listwie
   if (adult) items.push(['more', 'more', T('Więcej')]);
-  else items.push(['home', CARE ? 'settings' : 'home', CARE ? T('Ustawienia') : T('Dom')]);
+  else items.push(['home', 'settings', T('Ustawienia')]);   // przy dziecku też Ustawienia (dawniej Dom)
   return items.map(([id, icon, label]) => {
     const inMode = medsMode || listsMode || notesMode;
     const current = id === 'meds' ? medsMode
@@ -2343,10 +2446,12 @@ Cloud.onUpdate = (statusOnly) => {
   const a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA') && !dlg.open) return;   // nie psuj pisania
   render();
+  if (!statusOnly) refreshAccount();
 };
 if (pruneOld()) save();
 render();
 Cloud.init();
+refreshAccount();
 setTimeout(() => { Push.resave().catch(() => {}); }, 5000);   // odśwież zapis subskrypcji push po synchronizacji
 setInterval(() => {
   if (pruneOld()) save();
