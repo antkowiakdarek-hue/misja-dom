@@ -316,7 +316,19 @@ const I18N = (() => {
     'Każdy telefon z aplikacją to osobne urządzenie. Usuń te, których już nie używasz albo które nie powinny mieć dostępu.': 'Chaque téléphone avec l’appli est un appareil distinct. Retire ceux que tu n’utilises plus ou qui ne devraient pas avoir accès.',
     'Listę urządzeń widzi tylko rodzic': 'Seul un parent voit la liste des appareils', 'Dostęp odbiera tylko rodzic': 'Seul un parent peut retirer l’accès',
     'Własny dostęp odłączysz w Ustawieniach (Odłącz to urządzenie)': 'Tu peux déconnecter ton propre accès dans les Réglages (Déconnecter cet appareil)',
-    'Nie ma takiego urządzenia w domu': 'Cet appareil n’est pas dans la maison', 'Kody zmienia tylko rodzic': 'Seul un parent change les codes', 'Nieprawidłowy rodzaj kodu': 'Type de code invalide',    // komunikaty z serwera
+    'Nie ma takiego urządzenia w domu': 'Cet appareil n’est pas dans la maison', 'Kody zmienia tylko rodzic': 'Seul un parent change les codes', 'Nieprawidłowy rodzaj kodu': 'Type de code invalide',    // usuwanie domu i konta
+    'Dom zostanie usunięty dla WSZYSTKICH: domownicy, zadania, historia, leki, listy i notatki znikną bezpowrotnie, a wszystkie telefony stracą dostęp.': 'La maison sera supprimée pour TOUT LE MONDE : membres, tâches, historique, médicaments, listes et notes disparaîtront définitivement, et tous les téléphones perdront l’accès.',
+    'Dalej': 'Continuer', 'Ostatnie pytanie: usunąć ten dom na zawsze? Tego nie da się cofnąć.': 'Dernière question : supprimer cette maison pour toujours ? Cette action est irréversible.',
+    'Tak, usuń dom na zawsze': 'Oui, supprimer la maison pour toujours', 'Usuwanie domu…': 'Suppression de la maison…',
+    'Konto zostanie usunięte, a ten telefon odłączony od wszystkich Twoich domów. Domy, w których są jeszcze inne osoby, zostają. Domy, w których jesteś sam, zostaną usunięte razem z danymi. Tego nie da się cofnąć.': 'Le compte sera supprimé et ce téléphone déconnecté de toutes tes maisons. Les maisons où il y a encore d’autres personnes restent. Celles où tu es seul seront supprimées avec leurs données. Cette action est irréversible.',
+    'Tak, usuń konto': 'Oui, supprimer le compte', 'Usuwanie konta…': 'Suppression du compte…',
+    'Jesteś jedynym rodzicem w domu, w którym są jeszcze inne osoby. Usunięcie konta usunie ten dom dla wszystkich. Usunąć też dom?': 'Tu es le seul parent d’une maison où il y a encore d’autres personnes. Supprimer le compte supprimera cette maison pour tout le monde. Supprimer aussi la maison ?',
+    'Tak, usuń konto i dom': 'Oui, supprimer le compte et la maison',
+    'Usunięcie konta odłącza Cię od wszystkich domów i kasuje Twoje konto. Domy, w których są jeszcze inne osoby, zostają.': 'Supprimer le compte te déconnecte de toutes les maisons et efface ton compte. Les maisons où il y a encore d’autres personnes restent.',
+    'Usuń ten dom dla wszystkich': 'Supprimer cette maison pour tout le monde', 'Usuń moje konto': 'Supprimer mon compte',
+    'Dom usuwa tylko rodzic': 'Seul un parent peut supprimer la maison',
+    'Jesteś jedynym rodzicem w domu, w którym są jeszcze inne osoby. Dodaj drugiego rodzica albo usuń cały dom.': 'Tu es le seul parent d’une maison où il y a encore d’autres personnes. Ajoute un deuxième parent ou supprime toute la maison.',
+    // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',
     'Brak dostępu do tego domu': 'Pas d’accès à cette maison', 'Konto dziecka może wybrać tylko profil dziecka': 'Un compte enfant ne peut choisir qu’un profil d’enfant',

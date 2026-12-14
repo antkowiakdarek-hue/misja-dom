@@ -68,6 +68,7 @@ function load() {
   return { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [], notes: [] };
 }
 function saveLocal() {
+  if (Cloud.wiped) return;   // konto usunięte: nie odtwarzamy danych na telefonie
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* tryb prywatny */ }
 }
 function save() {
@@ -1348,6 +1349,36 @@ async function finishLogin() {
     location.reload();
   } catch (e) { notice(T('Nie udało się'), friendlyError(e)); }
 }
+/* Usunięcie całego domu dla wszystkich (rodzic): dwa potwierdzenia. */
+function deleteHomeFlow() {
+  confirmDelete(T('Dom zostanie usunięty dla WSZYSTKICH: domownicy, zadania, historia, leki, listy i notatki znikną bezpowrotnie, a wszystkie telefony stracą dostęp.'), () => {
+    confirmDelete(T('Ostatnie pytanie: usunąć ten dom na zawsze? Tego nie da się cofnąć.'), async () => {
+      try { await Push.disable(); } catch (e) { /* nic */ }
+      const ok = await withBusy(T('Usuwanie domu…'), () => Cloud.deleteHome());
+      if (!ok) return;
+      await Cloud.leave();
+      state = { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [], notes: [] }; save(); tab = 'tasks';
+      if (Spaces.active !== 'main') Spaces.removeActive(); else render();
+    }, T('Tak, usuń dom na zawsze'));
+  }, T('Dalej'));
+}
+/* Usunięcie konta: odłącza od wszystkich domów, kasuje konto i dane z tego telefonu. */
+function deleteAccountFlow() {
+  confirmDelete(T('Konto zostanie usunięte, a ten telefon odłączony od wszystkich Twoich domów. Domy, w których są jeszcze inne osoby, zostają. Domy, w których jesteś sam, zostaną usunięte razem z danymi. Tego nie da się cofnąć.'), () => {
+    const run = async (homes) => {
+      openDialog(T('Usuwanie konta…'), h('p', { class: 'sub' }, T('Chwileczkę…')));
+      try { await Push.disable(); } catch (e) { /* nic */ }
+      try { await Cloud.deleteAccount(homes); } catch (e) {
+        if (!homes && /jedynym rodzicem/i.test((e && e.message) || '')) {
+          return confirmDelete(T('Jesteś jedynym rodzicem w domu, w którym są jeszcze inne osoby. Usunięcie konta usunie ten dom dla wszystkich. Usunąć też dom?'), () => run(true), T('Tak, usuń konto i dom'));
+        }
+        return notice(T('Nie udało się'), friendlyError(e));
+      }
+      location.reload();
+    };
+    run(false);
+  }, T('Tak, usuń konto'));
+}
 function accountSection() {
   if (!Cloud.configured || !Cloud.connected || !accountInfo) return null;
   if (accountInfo.anonymous) {
@@ -1407,7 +1438,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-14-b';
+const APP_VERSION = '2026-12-14-c';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1890,11 +1921,15 @@ function renderHome() {
     spacesSection(),
     lookSection(),
     langSection(),
-    parent && h('h2', {}, T('Dane')),
+    (parent || Cloud.connected) && h('h2', {}, T('Dane')),
     parent && h('button', { class: 'btn danger', onclick: () => confirmDelete(
       T('Wszystkie dane (domownicy, zadania, historia) zostaną skasowane z tego urządzenia.'), () => {
         state = { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [], notes: [] }; save(); tab = 'tasks'; render();
       }) }, T('Usuń wszystkie dane')),
+    Cloud.configured && Cloud.connected && h('p', { class: 'sub', style: 'margin-top:14px' }, T('Usunięcie konta odłącza Cię od wszystkich domów i kasuje Twoje konto. Domy, w których są jeszcze inne osoby, zostają.')),
+    Cloud.configured && Cloud.connected && h('div', { class: 'row wrap' },
+      parent && h('button', { class: 'btn danger', onclick: deleteHomeFlow }, T('Usuń ten dom dla wszystkich')),
+      h('button', { class: 'btn danger', onclick: deleteAccountFlow }, T('Usuń moje konto'))),
     infoSection());
 }
 

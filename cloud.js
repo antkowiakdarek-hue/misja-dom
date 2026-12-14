@@ -12,7 +12,8 @@ const Cloud = (() => {
   const configured = Boolean(CFG.url && CFG.anonKey);
 
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
-  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } };
+  let wiped = false;   // po usunięciu konta nic już nie zapisujemy na telefonie (synchronizacja w tle nie może odtworzyć danych)
+  const write = (k, v) => { if (wiped) return; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* brak miejsca */ } };
 
   let meta = read(META_KEY, {});            // { householdId, code }
   let snapshot = read(SNAP_KEY, null);      // { members:{id:json}, tasks:{...}, log:{...} }
@@ -112,6 +113,7 @@ const Cloud = (() => {
     lastError: '',
     onUpdate() {},
     get connected() { return Boolean(meta.householdId); },
+    get wiped() { return wiped; },
     get householdId() { return meta.householdId || ''; },
     get role() { return meta.role || 'parent'; },
     get me() { return meta.memberId || ''; },
@@ -321,7 +323,7 @@ const Cloud = (() => {
   }
 
   async function doSync() {
-    if (!meta.householdId) return;
+    if (wiped || !meta.householdId) return;
     setStatus(navigator.onLine ? 'syncing' : 'offline');
     down.clear();   // sprawdź ponownie, czy opcjonalne tabele (plany lekcji, listy) już istnieją
     try {
@@ -523,6 +525,27 @@ const Cloud = (() => {
     if (error) throw error;
     meta.code = data.code; meta.childCode = data.child_code; write(META_KEY, meta);
     api.onUpdate(false);
+  };
+
+  /* ---------- usuwanie domu i konta (wymóg sklepów) ---------- */
+  api.deleteHome = async () => {
+    await ensureClient();
+    const { error } = await sb.rpc('delete_household', { hid: meta.householdId });
+    if (error) throw error;
+  };
+  /* Usuwa konto i lokalne dane tego telefonu (zostaje tylko wybrany język i wygląd). deleteHomes: usuń też domy, w których jesteś jedynym rodzicem. */
+  api.deleteAccount = async (deleteHomes) => {
+    await ensureClient();
+    const { error } = await sb.rpc('delete_my_account', { delete_homes: Boolean(deleteHomes) });
+    if (error) throw error;
+    wiped = true;   // od teraz żadne zapisy ani synchronizacje
+    clearTimeout(timer);
+    unsubscribe();
+    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* konto już nie istnieje */ }
+    try {
+      Object.keys(localStorage).filter((k) => /^(po-rowno|sb-|misja-dom-acc)/.test(k) && k !== 'po-rowno-lang').forEach((k) => localStorage.removeItem(k));
+    } catch (e) { /* nic */ }
+    meta = {}; snapshot = null; accessChecked = false;
   };
 
   api.init = () => {
