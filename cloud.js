@@ -543,7 +543,7 @@ const Cloud = (() => {
     unsubscribe();
     try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* konto już nie istnieje */ }
     try {
-      Object.keys(localStorage).filter((k) => /^(po-rowno|sb-|misja-dom-acc)/.test(k) && k !== 'po-rowno-lang').forEach((k) => localStorage.removeItem(k));
+      Object.keys(localStorage).filter((k) => /^(po-rowno|sb-|misja-dom-acc|misja-dom-health)/.test(k) && k !== 'po-rowno-lang').forEach((k) => localStorage.removeItem(k));
     } catch (e) { /* nic */ }
     meta = {}; snapshot = null; accessChecked = false;
   };

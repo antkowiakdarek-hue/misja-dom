@@ -757,7 +757,18 @@ function memberForm(m) {
 /* ---------- przestrzeń "Leki": formularz leku, zapasy, ekran podopiecznego ---------- */
 const cloneRemote = (spaceId) => JSON.parse(JSON.stringify((remote[spaceId] && remote[spaceId].data) || cachedSpaceState(spaceId) || { members: [], tasks: [], log: [], meds: [] }));
 /* Formularz leku. Dla osoby spoza domu (spaceId) pracuje na kopii danych jej domu i zapisuje je tam bezpośrednio. */
+/* Leki to dane o zdrowiu (RODO art. 9): przed dodaniem pierwszego leku prosimy o wyraźną zgodę (zapamiętana na tym telefonie do usunięcia konta). */
+const HEALTH_KEY = 'misja-dom-health-consent';
+const hasHealthConsent = () => { try { return Boolean(localStorage.getItem(HEALTH_KEY)); } catch (e) { return false; } };
+function healthConsentDialog(next) {
+  openDialog(T('Zgoda na dane o lekach'),
+    h('p', {}, T('Leki to dane o zdrowiu. Zapisujemy je w chmurze razem z resztą danych domu, żeby przypominać o lekach i wysyłać alarmy opiekunowi. Widzą je tylko rodzice i osoba, której dotyczą.')),
+    h('p', { class: 'sub' }, T('Dodając leki, potwierdzasz, że osoba, której dotyczą, albo jej opiekun wyraża na to zgodę. Zgodę możesz cofnąć, usuwając leki albo konto.')),
+    h('div', { class: 'actions' }, cancelBtn(),
+      h('button', { class: 'btn', onclick: () => { try { localStorage.setItem(HEALTH_KEY, String(Date.now())); } catch (e) { /* nic */ } closeDialog(); next(); } }, T('Zgadzam się'))));
+}
 function medForm(med, preset, spaceId) {
+  if (!med && !hasHealthConsent()) return healthConsentDialog(() => medForm(med, preset, spaceId));
   const S0 = spaceId ? cloneRemote(spaceId) : state;
   if (med && spaceId) med = S0.meds.find((x) => x.id === med.id) || med;
   const byChild = (a, b) => (a.role === 'child' ? 0 : 1) - (b.role === 'child' ? 0 : 1);
@@ -1364,7 +1375,7 @@ function deleteHomeFlow() {
 }
 /* Usunięcie konta: odłącza od wszystkich domów, kasuje konto i dane z tego telefonu. */
 function deleteAccountFlow() {
-  confirmDelete(T('Konto zostanie usunięte, a ten telefon odłączony od wszystkich Twoich domów. Domy, w których są jeszcze inne osoby, zostają. Domy, w których jesteś sam, zostaną usunięte razem z danymi. Tego nie da się cofnąć.'), () => {
+  confirmDelete(T('Konto zostanie usunięte, a ten telefon odłączony od wszystkich Twoich domów. Domy, w których są jeszcze inne osoby, zostają. Domy, w których jesteś sam, zostaną usunięte razem z danymi. Tego nie da się cofnąć.'), () => confirmDelete(T('Ostatnie pytanie: usunąć konto na zawsze? Tego nie da się cofnąć.'), () => {
     const run = async (homes) => {
       openDialog(T('Usuwanie konta…'), h('p', { class: 'sub' }, T('Chwileczkę…')));
       try { await Push.disable(); } catch (e) { /* nic */ }
@@ -1377,7 +1388,7 @@ function deleteAccountFlow() {
       location.reload();
     };
     run(false);
-  }, T('Tak, usuń konto'));
+  }, T('Tak, usuń konto na zawsze')), T('Dalej'));
 }
 function accountSection() {
   if (!Cloud.configured || !Cloud.connected || !accountInfo) return null;
@@ -1438,7 +1449,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-14-c';
+const APP_VERSION = '2026-12-14-d';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1922,7 +1933,7 @@ function renderHome() {
     lookSection(),
     langSection(),
     (parent || Cloud.connected) && h('h2', {}, T('Dane')),
-    parent && h('button', { class: 'btn danger', onclick: () => confirmDelete(
+    parent && !Cloud.connected && h('button', { class: 'btn danger', onclick: () => confirmDelete(
       T('Wszystkie dane (domownicy, zadania, historia) zostaną skasowane z tego urządzenia.'), () => {
         state = { members: [], tasks: [], log: [], school: [], meds: [], lists: [], listItems: [], notes: [] }; save(); tab = 'tasks'; render();
       }) }, T('Usuń wszystkie dane')),

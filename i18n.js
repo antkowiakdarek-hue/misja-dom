@@ -328,7 +328,12 @@ const I18N = (() => {
     'Usuń ten dom dla wszystkich': 'Supprimer cette maison pour tout le monde', 'Usuń moje konto': 'Supprimer mon compte',
     'Dom usuwa tylko rodzic': 'Seul un parent peut supprimer la maison',
     'Jesteś jedynym rodzicem w domu, w którym są jeszcze inne osoby. Dodaj drugiego rodzica albo usuń cały dom.': 'Tu es le seul parent d’une maison où il y a encore d’autres personnes. Ajoute un deuxième parent ou supprime toute la maison.',
-    // komunikaty z serwera
+    // zgoda na dane zdrowotne, drugie potwierdzenie usuwania konta
+    'Zgoda na dane o lekach': 'Consentement pour les données de médicaments', 'Zgadzam się': 'J’accepte',
+    'Leki to dane o zdrowiu. Zapisujemy je w chmurze razem z resztą danych domu, żeby przypominać o lekach i wysyłać alarmy opiekunowi. Widzą je tylko rodzice i osoba, której dotyczą.': 'Les médicaments sont des données de santé. Nous les enregistrons dans le cloud avec le reste des données de la maison, pour rappeler les prises et envoyer des alertes à l’aidant. Seuls les parents et la personne concernée les voient.',
+    'Dodając leki, potwierdzasz, że osoba, której dotyczą, albo jej opiekun wyraża na to zgodę. Zgodę możesz cofnąć, usuwając leki albo konto.': 'En ajoutant des médicaments, tu confirmes que la personne concernée ou son aidant y consent. Tu peux retirer ce consentement en supprimant les médicaments ou le compte.',
+    'Ostatnie pytanie: usunąć konto na zawsze? Tego nie da się cofnąć.': 'Dernière question : supprimer le compte pour toujours ? Cette action est irréversible.',
+    'Tak, usuń konto na zawsze': 'Oui, supprimer le compte pour toujours',    // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',
     'Brak dostępu do tego domu': 'Pas d’accès à cette maison', 'Konto dziecka może wybrać tylko profil dziecka': 'Un compte enfant ne peut choisir qu’un profil d’enfant',
