@@ -158,7 +158,7 @@ const Cloud = (() => {
       const k = await sb.rpc('household_kind', { hid: meta.householdId });
       meta.kind = !k.error && k.data === 'care' ? 'care' : 'family';
     }
-    if (meta.role === 'parent' && (!meta.code || !meta.childCode)) {
+    if (meta.role === 'parent') {   // kody mogły zostać zmienione na innym telefonie rodzica, więc pobieramy je przy każdym uruchomieniu
       const r = await sb.rpc('household_codes', { hid: meta.householdId });
       if (!r.error && r.data) { meta.code = r.data.code; meta.childCode = r.data.child_code; }
     }
@@ -333,6 +333,8 @@ const Cloud = (() => {
       const rejectedRows = await push();
       const before = snapStr(snapOf(state));
       const remote = await pull();
+      // pusty dom z bazy przy niepustym stanie lokalnym: sprawdź, czy rodzic nie odebrał temu urządzeniu dostępu (wtedy zostawiamy dane lokalne i pokazujemy komunikat)
+      if (!remote.members.length && state.members.length) { accessChecked = false; await checkAccess(); }
       if (snapStr(snapOf(state)) !== before) { scheduleSync(50); return; }   // użytkownik coś zmienił w trakcie
       const rs = snapOf(remote);
       const changed = snapStr(rs) !== before;
@@ -343,7 +345,11 @@ const Cloud = (() => {
       api.lastError = '';
       setStatus('online');
     } catch (e) {
-      const msg = (e && e.message) || String(e);
+      let msg = (e && e.message) || String(e);
+      if (/row-level security/i.test(msg)) {   // odmowa bazy: może to utrata dostępu do domu
+        accessChecked = false;
+        try { await checkAccess(); } catch (e2) { if (e2 && e2.message === 'no-access') msg = 'no-access'; }
+      }
       if (msg === 'no-access') { api.lastError = T('Utracono dostęp do domu. Dołącz ponownie kodem.'); setStatus('noaccess'); }
       else if (!navigator.onLine || /fetch|network|sdk/i.test(msg)) setStatus('offline');
       else { api.lastError = msg; setStatus('error'); }
@@ -495,6 +501,28 @@ const Cloud = (() => {
     }
     if (firstId) { const fam = Spaces.list.find((s) => s.kind === 'family' && (metaOf(s.id) || {}).householdId); Spaces.activateQuiet(fam ? fam.id : firstId); }
     return added;
+  };
+
+  /* ---------- dostęp do domu (tylko rodzic) ---------- */
+  /* Lista urządzeń (kont) przypisanych do domu: [{id, role, memberId, memberName, mail (zamaskowany), me, joined}] */
+  api.people = async () => {
+    await ensureClient();
+    const { data, error } = await sb.rpc('household_people', { hid: meta.householdId });
+    if (error) throw error;
+    return (data || []).map((r) => ({ id: r.uid, role: r.urole, memberId: r.mid || '', memberName: r.mname || '', mail: r.mail || '', me: Boolean(r.me), joined: r.joined || '' }));
+  };
+  api.removeUser = async (userId) => {
+    await ensureClient();
+    const { error } = await sb.rpc('remove_household_user', { hid: meta.householdId, target: userId });
+    if (error) throw error;
+  };
+  /* which: 'parent' albo 'child'. Stary kod przestaje działać dla nowych osób; osoby już w domu zostają. */
+  api.regenCode = async (which) => {
+    await ensureClient();
+    const { data, error } = await sb.rpc('regenerate_household_code', { hid: meta.householdId, which });
+    if (error) throw error;
+    meta.code = data.code; meta.childCode = data.child_code; write(META_KEY, meta);
+    api.onUpdate(false);
   };
 
   api.init = () => {

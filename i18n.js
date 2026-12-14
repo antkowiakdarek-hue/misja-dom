@@ -307,7 +307,16 @@ const I18N = (() => {
     'Wysłano za dużo wiadomości. Spróbuj ponownie za chwilę.': 'Trop de messages envoyés. Réessaie dans un instant.',
     'Nieprawidłowy adres e-mail.': 'Adresse e-mail invalide.', 'Kod jest nieprawidłowy albo wygasł. Wyślij nowy.': 'Le code est incorrect ou a expiré. Envoie-en un nouveau.',
     'Nie udało się wysłać wiadomości na ten adres. Spróbuj później albo użyj innego adresu.': 'Impossible d’envoyer le message à cette adresse. Réessaie plus tard ou utilise une autre adresse.',
-    // komunikaty z serwera
+    // dostęp do domu
+    'Nowy kod': 'Nouveau code', 'Tak, zmień kod': 'Oui, changer le code', 'Zmiana kodu…': 'Changement du code…',
+    'Stary kod przestanie działać dla nowych osób. Osoby, które już są w domu, zostają i nic nie muszą robić.': 'L’ancien code ne fonctionnera plus pour les nouvelles personnes. Celles qui sont déjà dans la maison restent et n’ont rien à faire.',
+    'Urządzenia w domu': 'Appareils de la maison', 'to urządzenie': 'cet appareil', 'bez e-maila': 'sans e-mail', 'dziecko': 'enfant',
+    'To urządzenie straci dostęp do domu i przestanie dostawać powiadomienia. Dane domu zostają, a dołączyć ponownie można kodem.': 'Cet appareil perdra l’accès à la maison et ne recevra plus de notifications. Les données de la maison restent et on peut rejoindre de nouveau avec le code.',
+    'Tak, usuń dostęp': 'Oui, retirer l’accès', 'Usuń dostęp': 'Retirer l’accès',
+    'Każdy telefon z aplikacją to osobne urządzenie. Usuń te, których już nie używasz albo które nie powinny mieć dostępu.': 'Chaque téléphone avec l’appli est un appareil distinct. Retire ceux que tu n’utilises plus ou qui ne devraient pas avoir accès.',
+    'Listę urządzeń widzi tylko rodzic': 'Seul un parent voit la liste des appareils', 'Dostęp odbiera tylko rodzic': 'Seul un parent peut retirer l’accès',
+    'Własny dostęp odłączysz w Ustawieniach (Odłącz to urządzenie)': 'Tu peux déconnecter ton propre accès dans les Réglages (Déconnecter cet appareil)',
+    'Nie ma takiego urządzenia w domu': 'Cet appareil n’est pas dans la maison', 'Kody zmienia tylko rodzic': 'Seul un parent change les codes', 'Nieprawidłowy rodzaj kodu': 'Type de code invalide',    // komunikaty z serwera
     'Brak zalogowanego użytkownika': 'Aucun utilisateur connecté', 'Nieprawidłowy kod zaproszenia': 'Code d’invitation invalide',
     'Kody widzi tylko rodzic': 'Seul un parent voit les codes', 'Nie ma takiego domownika': 'Ce membre n’existe pas',
     'Brak dostępu do tego domu': 'Pas d’accès à cette maison', 'Konto dziecka może wybrać tylko profil dziecka': 'Un compte enfant ne peut choisir qu’un profil d’enfant',

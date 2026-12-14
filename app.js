@@ -1246,10 +1246,32 @@ function joinDialog() {
     h('div', { class: 'actions' }, cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Dołącz')))));
   input.focus();
 }
-function codeCard(label, code) {
+function codeCard(label, code, which) {
   return h('div', { class: 'card' },
     h('div', { class: 'body' }, h('div', { class: 'sub' }, label), h('div', { class: 'code' }, code)),
-    h('button', { class: 'btn ghost small', onclick: () => copyText(code) }, T('Kopiuj')));
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'btn ghost small', onclick: () => copyText(code) }, T('Kopiuj')),
+      which && h('button', { class: 'btn ghost small', onclick: () => confirmDelete(
+        T('Stary kod przestanie działać dla nowych osób. Osoby, które już są w domu, zostają i nic nie muszą robić.'),
+        () => withBusy(T('Zmiana kodu…'), () => Cloud.regenCode(which)), T('Tak, zmień kod')) }, T('Nowy kod'))));
+}
+/* Lista urządzeń (kont) w domu: rodzic odbiera dostęp tym, które nie powinny go mieć albo nie są już używane. */
+async function devicesDialog() {
+  openDialog(T('Urządzenia w domu'), h('p', { class: 'sub' }, T('Chwileczkę…')));
+  let list;
+  try { list = await Cloud.people(); } catch (e) { return notice(T('Nie udało się'), friendlyError(e)); }
+  const roleName = (r) => (r === 'parent' ? T('rodzic') : T('dziecko'));
+  const rows = list.map((p) => h('div', { class: 'card' },
+    h('div', { class: 'body' },
+      h('div', { class: 'title' }, p.memberName || T('Nie wybrano profilu'), p.me ? h('span', { class: 'qty' }, ' · ' + T('to urządzenie')) : null),
+      h('div', { class: 'meta' }, [roleName(p.role), p.mail || T('bez e-maila'), p.joined ? new Date(p.joined).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join(' · '))),
+    !p.me && h('button', { class: 'btn danger small', onclick: () => confirmDelete(
+      T('To urządzenie straci dostęp do domu i przestanie dostawać powiadomienia. Dane domu zostają, a dołączyć ponownie można kodem.'),
+      async () => { try { await Cloud.removeUser(p.id); } catch (e) { return notice(T('Nie udało się'), friendlyError(e)); } devicesDialog(); }, T('Tak, usuń dostęp')) }, T('Usuń dostęp'))));
+  openDialog(T('Urządzenia w domu'),
+    h('p', { class: 'sub' }, T('Każdy telefon z aplikacją to osobne urządzenie. Usuń te, których już nie używasz albo które nie powinny mieć dostępu.')),
+    ...rows,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeDialog }, T('Zamknij'))));
 }
 /* ---------- konto z e-mailem (logowanie kodem z wiadomości) ---------- */
 let accountInfo = null;   // { email, anonymous } albo null, gdy telefon nie jest połączony z domem
@@ -1374,8 +1396,9 @@ function cloudSection() {
         h('div', { class: 'title' }, meM ? who(meM) : T('Nie wybrano profilu')),
         h('div', { class: 'meta' }, STATUS_TEXT[st] || '', st === 'error' && Cloud.lastError ? ` (${Cloud.lastError})` : '')),
       h('button', { class: 'btn ghost small', onclick: chooseMeDialog }, meM ? T('Zmień') : T('Wybierz'))),
-    isParent() && Cloud.code && codeCard(CARE ? T('Kod dla opiekunów') : T('Kod dla rodziców'), Cloud.code),
-    isParent() && Cloud.childCode && codeCard(CARE ? T('Kod dla podopiecznego (widzi tylko swoje leki)') : T('Kod dla dzieci (widzą tylko swoje zadania)'), Cloud.childCode),
+    isParent() && Cloud.code && codeCard(CARE ? T('Kod dla opiekunów') : T('Kod dla rodziców'), Cloud.code, 'parent'),
+    isParent() && Cloud.childCode && codeCard(CARE ? T('Kod dla podopiecznego (widzi tylko swoje leki)') : T('Kod dla dzieci (widzą tylko swoje zadania)'), Cloud.childCode, 'child'),
+    isParent() && h('button', { class: 'btn ghost', onclick: devicesDialog }, T('Urządzenia w domu')),
     h('div', { class: 'row wrap' },
       (st === 'error' || st === 'offline') && h('button', { class: 'btn ghost', onclick: () => Cloud.retry() }, T('Spróbuj ponownie')),
       st === 'noaccess' && h('button', { class: 'btn ghost', onclick: joinDialog }, T('Dołącz kodem')),
@@ -1384,7 +1407,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-14-a';
+const APP_VERSION = '2026-12-14-b';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
