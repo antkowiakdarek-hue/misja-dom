@@ -193,7 +193,18 @@ function medDetail(m) {
    Wpisuje go dziecko, rodzic ma wgląd. Służy do ostrzegania, gdy zadanie wypada w czasie lekcji. */
 function minToHHMM(m) { const x = Math.max(0, Math.min(m, 23 * 60 + 59)); return `${pad(Math.floor(x / 60))}:${pad(x % 60)}`; }
 function newSchoolDays() { return ALL_DAYS.map((i) => ({ on: i < 5, start: '08:00', end: '14:30' })); }
-function schoolPlan(memberId) { return (state.school || []).find((p) => p.id === memberId) || null; }
+function planRowOf(memberId) { return (state.school || []).find((p) => p.id === memberId) || null; }   // wiersz planu (lekcje + zajęcia dodatkowe)
+function schoolPlan(memberId) { const p = planRowOf(memberId); return p && (p.days || []).length ? p : null; }   // plan lekcji (bez niego mogą być same zajęcia)
+/* ---------- zajęcia dodatkowe (treningi, basen, języki): stałe dni tygodnia i godziny, wpisuje dziecko jak plan lekcji ---------- */
+const activitiesOf = (memberId) => ((planRowOf(memberId) || {}).extra || []);
+const byStart = (a, b) => toMin(a.start) - toMin(b.start);
+function activitiesOn(memberId, d) { const wd = weekdayIdx(d); return activitiesOf(memberId).filter((a) => a.days.includes(wd)).sort(byStart); }
+function activityHits(memberId, wd, time) {
+  const t = toMin(time);
+  return activitiesOf(memberId).filter((a) => a.days.includes(wd) && t >= toMin(a.start) && t <= toMin(a.end));
+}
+const activityLabel = (a) => `${a.name} ${a.start}–${a.end}`;
+function activityDaysText(a) { return [...a.days].sort().map((i) => DAY_SHORT[i]).join(' '); }
 /* Plan na dzień tygodnia (bez dni wolnych): kiedy dziecko wychodzi, kiedy kończy i kiedy jest w domu. */
 function schoolDay(memberId, wd) {
   const p = schoolPlan(memberId);
@@ -218,6 +229,21 @@ function inSchool(s, time) {
 }
 /* Ostrzeżenie o zadaniu w czasie lekcji (przed wysłaniem). Zwraca tekst albo ''. */
 function schoolConflictText(memberId, repeat, daysSet, dateStr, time) {
+  return lessonConflictText(memberId, repeat, daysSet, dateStr, time) || activityConflictText(memberId, repeat, daysSet, dateStr, time);
+}
+/* Ostrzeżenie o zadaniu w czasie zajęć dodatkowych. */
+function activityConflictText(memberId, repeat, daysSet, dateStr, time) {
+  const m = member(memberId);
+  if (!m || m.role !== 'child' || !time || !activitiesOf(memberId).length) return '';
+  let wds = [];
+  if (repeat === 'none') { if (!dateStr) return ''; wds = [weekdayIdx(new Date(dateStr + 'T00:00'))]; }
+  else if (repeat === 'daily' || repeat === 'days') wds = repeat === 'daily' ? ALL_DAYS : [...daysSet].sort();
+  const hits = [];
+  for (const wd of wds) for (const a of activityHits(memberId, wd, time)) hits.push(`${a.name} (${DAY_SHORT[wd]} ${a.start}–${a.end})`);
+  if (!hits.length) return '';
+  return T('{name} ma wtedy zajęcia: {list}. Zmień godzinę albo wyślij mimo to.', { name: m.name, list: hits.join(', ') });
+}
+function lessonConflictText(memberId, repeat, daysSet, dateStr, time) {
   const m = member(memberId);
   if (!m || m.role !== 'child' || !time || !schoolPlan(memberId)) return '';
   let hits = [];
@@ -259,10 +285,13 @@ function schoolBanner(viewDay) {
   if (CARE) return null;
   const lines = [];
   for (const m of schoolKids()) {
-    if (!schoolPlan(m.id)) continue;
-    const s = schoolOn(m.id, viewDay);
-    lines.push(h('div', { class: 'school-line' }, '🎒 ', h('strong', {}, m.name),
-      s ? T(': szkoła {start}–{end}, w domu ok. {home}', { start: s.start, end: s.end, home: s.home }) : T(': bez lekcji')));
+    if (schoolPlan(m.id)) {
+      const s = schoolOn(m.id, viewDay);
+      lines.push(h('div', { class: 'school-line' }, '🎒 ', h('strong', {}, m.name),
+        s ? T(': szkoła {start}–{end}, w domu ok. {home}', { start: s.start, end: s.end, home: s.home }) : T(': bez lekcji')));
+    }
+    const acts = activitiesOn(m.id, viewDay);
+    if (acts.length) lines.push(h('div', { class: 'school-line' }, '🏅 ', h('strong', {}, m.name), ': ' + acts.map(activityLabel).join(', ')));
   }
   if (lines.length) return h('div', { class: 'school-bar' }, lines);
   const me = meId();
@@ -278,9 +307,10 @@ function schoolNote(d) {
   const parts = [];
   for (const m of schoolKids()) {
     const s = schoolOn(m.id, d);
-    if (s) parts.push(`${m.name} ${s.start}–${s.end}`);
+    if (s) parts.push(`🎒 ${m.name} ${s.start}–${s.end}`);
+    for (const a of activitiesOn(m.id, d)) parts.push(`🏅 ${m.name}: ${activityLabel(a)}`);
   }
-  return parts.length ? h('div', { class: 'school-note' }, '🎒 ' + parts.join(' · ')) : null;
+  return parts.length ? h('div', { class: 'school-note' }, parts.join(' · ')) : null;
 }
 function schoolView(memberId) {
   const m = member(memberId), p = schoolPlan(memberId);
@@ -290,15 +320,19 @@ function schoolView(memberId) {
     return h('li', {}, h('strong', {}, DAY_SHORT[i]), s ? T(' {start}–{end}, w domu ok. {home}', { start: s.start, end: s.end, home: s.home }) : T(' bez lekcji'));
   });
   const free = (p.free || []).map((f) => `${f.from.slice(8, 10)}.${f.from.slice(5, 7)}–${f.to.slice(8, 10)}.${f.to.slice(5, 7)}`).join(', ');
+  const acts = [...activitiesOf(memberId)].sort(byStart);
   openDialog(T('Plan lekcji: {name}', { name: m.name }), h('ul', { class: 'log' }, rows),
+    acts.length > 0 && h('h3', {}, T('Zajęcia dodatkowe')),
+    acts.length > 0 && h('ul', { class: 'log' }, acts.map((a) => h('li', {}, h('strong', {}, a.name), ` ${activityDaysText(a)} · ${a.start}–${a.end}`))),
     h('p', { class: 'sub' }, T('Droga do domu: {n} min.', { n: p.travel || 0 }), free ? ' ' + T('Dni wolne: {list}.', { list: free }) : ''),
     h('div', { class: 'actions' }, cancelBtn(T('Zamknij'))));
 }
 function schoolEditor(memberId) {
   const m = member(memberId);
   if (!m) return;
-  const cur = schoolPlan(memberId);
-  const draft = cur ? JSON.parse(JSON.stringify(cur)) : { id: memberId, days: newSchoolDays(), travel: 20, free: [] };
+  const cur = planRowOf(memberId);   // razem z zajęciami dodatkowymi (zostają bez zmian)
+  const draft = cur ? JSON.parse(JSON.stringify(cur)) : { id: memberId, days: newSchoolDays(), travel: 20, free: [], extra: [] };
+  if (!draft.days || !draft.days.length) draft.days = newSchoolDays();
   while (draft.days.length < 7) draft.days.push({ on: false, start: '08:00', end: '14:30' });
   draft.free = draft.free || [];
   const travel = h('input', { type: 'number', id: 'sc-travel', min: 0, max: 180, inputmode: 'numeric', value: draft.travel });
@@ -351,16 +385,69 @@ function schoolEditor(memberId) {
 function schoolSection() {
   const kids = state.members.filter((mm) => mm.role === 'child' && !mm.simple && (isParent() || mm.id === meId()));   // senior nie ma planu lekcji
   if (!kids.length) return null;
-  const out = [h('h2', {}, T('Plan lekcji')),
-    h('p', { class: 'sub' }, isParent() && Cloud.connected ? T('Plan wpisuje dziecko, Ty masz wgląd.') : T('Godziny w szkole i droga do domu. Aplikacja ostrzeże, gdy zadanie wypada w czasie lekcji.'))];
+  const out = [h('h2', {}, T('Plan lekcji i zajęcia')),
+    h('p', { class: 'sub' }, isParent() && Cloud.connected ? T('Plan i zajęcia wpisuje dziecko, Ty masz wgląd.') : T('Godziny w szkole, droga do domu i zajęcia dodatkowe (np. treningi). Aplikacja ostrzeże, gdy zadanie na nie wypada.'))];
   for (const m of kids) {
     const p = schoolPlan(m.id);
+    const edit = canEditSchool(m.id);
     out.push(h('div', { class: 'card' },
       h('div', { class: 'body' }, h('div', { class: 'title' }, who(m)), h('div', { class: 'meta' }, schoolSummary(m.id))),
       p && h('button', { class: 'btn ghost small', onclick: () => schoolView(m.id) }, T('Pokaż')),
-      canEditSchool(m.id) && h('button', { class: 'btn ghost small', onclick: () => schoolEditor(m.id) }, p ? T('Edytuj') : T('Dodaj'))));
+      edit && h('button', { class: 'btn ghost small', onclick: () => schoolEditor(m.id) }, p ? T('Edytuj') : T('Dodaj'))));
+    for (const a of [...activitiesOf(m.id)].sort(byStart)) {
+      out.push(h('div', { class: 'card act-card' },
+        h('button', { class: 'body', disabled: !edit, onclick: () => activityForm(m.id, a), 'aria-label': edit ? T('Edytuj: {title}', { title: a.name }) : a.name },
+          h('div', { class: 'title' }, '🏅 ', a.name), h('div', { class: 'meta' }, `${activityDaysText(a)} · ${a.start}–${a.end}`))));
+    }
+    if (edit) out.push(h('button', { class: 'btn ghost small act-add', onclick: () => activityForm(m.id, null) }, T('+ Zajęcia dodatkowe ({name})', { name: m.name })));
   }
   return out;
+}
+/* Formularz zajęć dodatkowych: nazwa, dni tygodnia, od-do. Zapis do wiersza planu dziecka (tworzy go, jeśli nie ma). */
+function activityForm(memberId, act) {
+  const m = member(memberId);
+  if (!m) return;
+  const isNew = !act;
+  const a = act || { name: '', days: [], start: '17:00', end: '18:00' };
+  const days = new Set(a.days);
+  const name = h('input', { type: 'text', id: 'ac-name', value: a.name, maxlength: 40, required: true, placeholder: T('np. Trening piłki') });
+  const start = h('input', { type: 'time', id: 'ac-start', value: a.start, required: true });
+  const end = h('input', { type: 'time', id: 'ac-end', value: a.end, required: true });
+  const dayBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Dni tygodnia') });
+  const err = h('p', { class: 'sub hint warn', hidden: true });
+  function draw() {
+    dayBox.replaceChildren(...ALL_DAYS.map((d) => h('button', { type: 'button', class: 'chip small', 'aria-pressed': String(days.has(d)),
+      onclick: () => { if (days.has(d)) days.delete(d); else days.add(d); draw(); } }, DAY_SHORT[d])));
+  }
+  draw();
+  function store(list) {
+    let row = planRowOf(memberId);
+    if (!row) { row = { id: memberId, days: [], travel: 20, free: [], extra: [] }; state.school.push(row); }
+    row.extra = list;
+    save(); closeDialog(); render();
+  }
+  const form = h('form', {
+    onsubmit: (e) => {
+      e.preventDefault();
+      const n = name.value.trim();
+      if (!n) return;
+      if (!days.size) { err.textContent = T('Zaznacz przynajmniej jeden dzień tygodnia.'); err.hidden = false; return; }
+      if (!start.value || !end.value || start.value >= end.value) { err.textContent = T('Godzina końca musi być późniejsza niż początku.'); err.hidden = false; return; }
+      const item = { id: isNew ? uid() : a.id, name: n, days: [...days].sort(), start: start.value, end: end.value };
+      const list = activitiesOf(memberId).filter((x) => x.id !== item.id);
+      list.push(item);
+      store(list);
+    },
+  },
+    h('label', { for: 'ac-name' }, T('Jakie zajęcia?')), name,
+    h('label', {}, T('W które dni?')), dayBox,
+    h('div', { class: 'row' }, h('div', {}, h('label', { for: 'ac-start' }, T('Od')), start), h('div', {}, h('label', { for: 'ac-end' }, T('Do')), end)),
+    err,
+    h('div', { class: 'actions' },
+      !isNew && h('button', { type: 'button', class: 'btn danger', onclick: () => confirmDelete(T('Usunąć zajęcia „{name}”?', { name: a.name }), () => store(activitiesOf(memberId).filter((x) => x.id !== a.id))) }, T('Usuń')),
+      h('span', { class: 'spacer' }), cancelBtn(), h('button', { type: 'submit', class: 'btn' }, T('Zapisz'))));
+  openDialog(isNew ? T('Zajęcia dodatkowe: {name}', { name: m.name }) : T('Edytuj zajęcia'), form);
+  name.focus();
 }
 
 /* ---------- przekazywanie zadań ---------- */
@@ -1563,7 +1650,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-14-e';
+const APP_VERSION = '2026-12-14-f';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';

@@ -414,3 +414,6 @@ textarea.note-body { width: 100%; box-sizing: border-box; min-height: 52vh; padd
 
 /* konto: komunikat pod polem w oknie logowania */
 .fielderr { color: var(--danger); min-height: 1.2em; margin: 6px 0 0; }
+/* zajęcia dodatkowe pod planem lekcji (Ustawienia) */
+.act-card { margin-left: 18px; }
+.act-add { margin: 2px 0 12px 18px; }

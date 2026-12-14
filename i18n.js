@@ -26,6 +26,14 @@ const I18N = (() => {
     'Na zmianę (kilka osób po kolei, w kółko)': 'À tour de rôle (plusieurs personnes, en boucle)', 'Wybierz co najmniej dwie osoby.': 'Choisissez au moins deux personnes.',
     'W tym tygodniu: {a}, w następnym: {b}. Potem od nowa, w kółko.': 'Cette semaine : {a}, la semaine prochaine : {b}. Puis on recommence, en boucle.',
     'Teraz: {a}, następnym razem: {b}. Potem od nowa, w kółko.': 'Maintenant : {a}, la prochaine fois : {b}. Puis on recommence, en boucle.',
+    // zajęcia dodatkowe
+    '{name} ma wtedy zajęcia: {list}. Zmień godzinę albo wyślij mimo to.': '{name} a une activité à ce moment-là : {list}. Changez l’heure ou envoyez quand même.',
+    'Plan lekcji i zajęcia': 'Emploi du temps et activités', 'Plan i zajęcia wpisuje dziecko, Ty masz wgląd.': 'L’enfant saisit son emploi du temps et ses activités, vous pouvez les consulter.',
+    'Godziny w szkole, droga do domu i zajęcia dodatkowe (np. treningi). Aplikacja ostrzeże, gdy zadanie na nie wypada.': 'Heures d’école, trajet du retour et activités (p. ex. entraînements). L’application vous prévient si une tâche tombe pendant ce temps.',
+    '+ Zajęcia dodatkowe ({name})': '+ Activité ({name})', 'np. Trening piłki': 'p. ex. Entraînement de foot',
+    'Godzina końca musi być późniejsza niż początku.': 'L’heure de fin doit être après l’heure de début.',
+    'Jakie zajęcia?': 'Quelle activité ?', 'Od': 'De', 'Do': 'À', 'Usunąć zajęcia „{name}”?': 'Supprimer l’activité « {name} » ?',
+    'Zajęcia dodatkowe: {name}': 'Activité : {name}', 'Edytuj zajęcia': 'Modifier l’activité', 'Zajęcia dodatkowe': 'Activités',
     'Na zmianę': 'À tour de rôle', 'Wybierz co najmniej dwie osoby albo wyłącz „Na zmianę”.': 'Choisissez au moins deux personnes ou désactivez « À tour de rôle ».',
     'Rodzic': 'Parent', 'Dziecko': 'Enfant', 'rodzic': 'parent',
     // przykładowe zadania

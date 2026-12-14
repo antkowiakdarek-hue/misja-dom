@@ -71,12 +71,14 @@ const Cloud = (() => {
     // plan lekcji dziecka (id = id dziecka); tabela opcjonalna: bez niej reszta aplikacji działa jak dotąd
     school: {
       table: 'school_plans', optional: true,
-      toRow: (o, h) => ({ id: o.id, household_id: h, days: o.days || [], travel: o.travel == null ? 20 : o.travel, free: o.free || [] }),
+      toRow: (o, h) => ({ id: o.id, household_id: h, days: o.days || [], travel: o.travel == null ? 20 : o.travel, free: o.free || [], extra: o.extra || [] }),
       fromRow: (r) => ({
         id: r.id,
         days: (r.days || []).map((d) => ({ on: Boolean(d.on), start: d.start || '', end: d.end || '' })),
         travel: r.travel == null ? 20 : r.travel,
         free: (r.free || []).map((f) => ({ from: f.from || '', to: f.to || '' })),
+        // zajęcia dodatkowe: [{id, name, days:[pon=0..nd=6], start, end}]
+        extra: (r.extra || []).map((a) => ({ id: a.id || '', name: a.name || '', days: (a.days || []).map(Number), start: a.start || '', end: a.end || '' })),
       }),
     },
     // wspólne listy (np. zakupy); tabele opcjonalne: bez nich reszta aplikacji działa jak dotąd. Lista musi być przed pozycjami (klucz obcy).
