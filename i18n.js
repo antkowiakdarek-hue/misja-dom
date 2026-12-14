@@ -19,6 +19,14 @@ const I18N = (() => {
     'Codziennie': 'Tous les jours', 'Wybrane dni tygodnia': 'Certains jours de la semaine',
     'Raz w tygodniu (dowolny dzień)': 'Une fois par semaine (n’importe quel jour)', 'Jednorazowo': 'Une seule fois',
     'Raz w tygodniu': 'Une fois par semaine', 'Pn–Pt': 'Lu–Ve',
+    // zadania na zmianę (rotacja)
+    'Co tydzień': 'Chaque semaine', 'Za każdym razem (kolejny dzień z zadaniem)': 'À chaque fois (jour suivant avec la tâche)',
+    'na zmianę: {names}': 'à tour de rôle : {names}', 'Kto po kolei?': 'Qui, à tour de rôle ?',
+    'Kiedy zmienia się osoba?': 'Quand change-t-on de personne ?', 'Kto po kolei? Dotknij osób w kolejności.': 'Qui, à tour de rôle ? Touchez les personnes dans l’ordre.',
+    'Na zmianę (kilka osób po kolei, w kółko)': 'À tour de rôle (plusieurs personnes, en boucle)', 'Wybierz co najmniej dwie osoby.': 'Choisissez au moins deux personnes.',
+    'W tym tygodniu: {a}, w następnym: {b}. Potem od nowa, w kółko.': 'Cette semaine : {a}, la semaine prochaine : {b}. Puis on recommence, en boucle.',
+    'Teraz: {a}, następnym razem: {b}. Potem od nowa, w kółko.': 'Maintenant : {a}, la prochaine fois : {b}. Puis on recommence, en boucle.',
+    'Na zmianę': 'À tour de rôle', 'Wybierz co najmniej dwie osoby albo wyłącz „Na zmianę”.': 'Choisissez au moins deux personnes ou désactivez « À tour de rôle ».',
     'Rodzic': 'Parent', 'Dziecko': 'Enfant', 'rodzic': 'parent',
     // przykładowe zadania
     'Odkurzyć i umyć podłogi': 'Passer l’aspirateur et laver les sols', 'Opróżnić zmywarkę': 'Vider le lave-vaisselle',

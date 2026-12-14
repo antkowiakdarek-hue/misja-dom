@@ -55,6 +55,7 @@ function load() {
         t.status = t.status === 'pending' ? 'pending' : 'active'; t.proposedBy = t.proposedBy || '';
         t.transferOf = t.transferOf || ''; t.transferDay = t.transferDay || '';
         t.createdBy = t.createdBy || ''; t.medId = t.medId || ''; t.endDate = t.endDate || '';
+        t.rotation = Array.isArray(t.rotation) ? t.rotation : []; t.rotEvery = t.rotEvery === 'each' ? 'each' : 'week'; t.rotFrom = t.rotFrom || '';
       });
       s.school = Array.isArray(s.school) ? s.school : [];
       s.meds = Array.isArray(s.meds) ? s.meds : [];
@@ -437,8 +438,54 @@ function lastDone(task) {
   for (const l of state.log) if (l.taskId === task.id && l.ts >= from && (!best || l.ts > best.ts)) best = l;
   return best;
 }
+/* ---------- zadania na zmianę (rotacja) ---------- */
+/* Zadanie cykliczne może przechodzić po kolei na kilka osób, w pętli (1, 2, 3, 1, 2, 3...): co tydzień albo przy każdym kolejnym dniu z zadaniem.
+   Kto ma zadanie w danym dniu, wynika tylko z listy osób, trybu i dnia startu (rotFrom), więc telefon i serwer liczą to tak samo.
+   W podłączonym domu serwer co minutę wpisuje bieżącą osobę do assignee (przypomnienia, prawa dziecka); bez chmury robi to telefon. */
+const ROT_EVERY = { week: T('Co tydzień'), each: T('Za każdym razem (kolejny dzień z zadaniem)') };
+const isRotating = (t) => Boolean(t && t.rotation && t.rotation.length > 1 && t.repeat !== 'none' && !t.medId && !isTransfer(t));
+const daysBetween = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / 86400000);
+function rotationStep(t, d) {
+  const from = t.rotFrom ? new Date(t.rotFrom + 'T00:00') : startOfDay(new Date());
+  const ds = startOfDay(d);
+  if (ds < from) return 0;
+  if (t.rotEvery !== 'each' || t.repeat === 'weekly') return Math.floor(daysBetween(startOfWeek(from), ds) / 7);
+  const n = daysBetween(from, ds);
+  if (t.repeat !== 'days') return n;   // codziennie: każdy dzień to kolejna osoba
+  const set = new Set(t.days);         // wybrane dni: liczymy tylko dni z zadaniem przed tym dniem
+  const full = Math.floor(n / 7);
+  let c = full * set.size;
+  for (let i = full * 7; i < n; i++) if (set.has(weekdayIdx(addDays(from, i)))) c++;
+  return c;
+}
+/* Kto ma zadanie w danym dniu (dla zwykłych zadań po prostu assignee). */
+function assigneeOn(t, d) {
+  if (!isRotating(t)) return t.assignee;
+  return t.rotation[rotationStep(t, d) % t.rotation.length] || null;
+}
+const whoOf = (i) => (i.who !== undefined ? i.who : i.t.assignee);
+function rotationText(t) {
+  const names = t.rotation.map((id) => (member(id) || { name: '?' }).name).join(' → ');
+  return T('na zmianę: {names}', { names });
+}
+/* Bez chmury telefon sam przestawia osobę na dziś (w podłączonym domu robi to serwer, bo rodzic nie może sam przekazać zadania drugiemu rodzicowi). */
+function syncRotations() {
+  if (Cloud.connected) return false;
+  let changed = false;
+  const now = new Date();
+  for (const t of state.tasks) {
+    if (!isRotating(t)) continue;
+    const a = assigneeOn(t, now);
+    if (a !== t.assignee) { t.assignee = a; changed = true; }
+  }
+  return changed;
+}
 const isTimed = (t) => Boolean(t.time) && (t.repeat === 'daily' || t.repeat === 'days' || (t.repeat === 'none' && t.date));
 function scheduleText(t) {
+  if (isRotating(t)) return scheduleBase(t) + ' · ' + rotationText(t);
+  return scheduleBase(t);
+}
+function scheduleBase(t) {
   if (t.repeat === 'daily') return T('Codziennie');
   if (t.repeat === 'weekly') return T('Raz w tygodniu');
   if (t.repeat === 'days') {
@@ -471,7 +518,7 @@ function todayItems(now) {
         if (diff < 0) status = 'overdue'; else if (diff <= 30) status = 'soon';
       }
     }
-    items.push({ t, done, status });
+    items.push({ t, done, status, who: assigneeOn(t, now) });
   }
   const key = (i) => (i.status === 'late' ? -1 : isTimed(i.t) ? toMin(i.t.time) : 24 * 60 + 1);
   return items.sort((a, b) => key(a) - key(b));
@@ -494,18 +541,19 @@ function doneInWeek(t, d) {
   const a = startOfWeek(d).getTime(), b = addDays(startOfWeek(d), 7).getTime();
   return state.log.find((l) => l.taskId === t.id && l.ts >= a && l.ts < b) || null;
 }
-function visibleToMe(t) {
-  if (isParent()) return !filterMember || t.assignee === filterMember;
+function visibleToMe(t, d) {
+  const a = d && !isPending(t) ? assigneeOn(t, d) : t.assignee;   // zadanie na zmianę: osoba z tego dnia
+  if (isParent()) return !filterMember || a === filterMember;
   const me = meId();
   if (isPending(t)) return Boolean(me) && (t.proposedBy === me || t.assignee === me);   // własne propozycje i skierowane do mnie
-  return !t.assignee || t.assignee === me;
+  return !a || a === me;
 }
 function itemsOn(d, includePending = false) {
   const now = new Date(), today = startOfDay(now), ds = startOfDay(d);
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const out = [];
   for (const t of state.tasks) {
-    if (!visibleToMe(t) || !occursOn(t, ds)) continue;
+    if (!visibleToMe(t, ds) || !occursOn(t, ds)) continue;
     if (isPending(t)) {
       if (includePending && ds >= today) out.push({ t, done: null, status: 'pending' });
       continue;
@@ -518,7 +566,7 @@ function itemsOn(d, includePending = false) {
       if (!t.created || t.created > addDays(ds, 1).getTime()) continue;
       status = 'missed';
     } else if (sameDay(ds, today) && isTimed(t) && toMin(t.time) < nowMin) status = 'overdue';
-    out.push({ t, done, status });
+    out.push({ t, done, status, who: assigneeOn(t, ds) });
   }
   const key = (i) => (isTimed(i.t) ? toMin(i.t.time) : 24 * 60 + 1);
   return out.sort((a, b) => key(a) - key(b));
@@ -528,9 +576,9 @@ function weekFloating(weekStart) {
   const today = startOfDay(new Date());
   const isCurrent = sameDay(startOfWeek(today), weekStart);
   return state.tasks
-    .filter((t) => visibleToMe(t) && (t.repeat === 'weekly' || (isCurrent && t.repeat === 'none' && !t.date)))
+    .filter((t) => visibleToMe(t, weekStart) && (t.repeat === 'weekly' || (isCurrent && t.repeat === 'none' && !t.date)))
     .map((t) => ({ t, done: isPending(t) ? null : (t.repeat === 'weekly' ? doneInWeek(t, weekStart) : lastDone(t)) }))
-    .map((i) => ({ ...i, status: isPending(i.t) ? 'pending' : (i.done ? 'done' : 'upcoming') }));
+    .map((i) => ({ ...i, who: assigneeOn(i.t, weekStart), status: isPending(i.t) ? 'pending' : (i.done ? 'done' : 'upcoming') }));
 }
 
 /* Zadania dnia do oglądania w "Dziś" (dni minione i jutro). Dla dni minionych dokładamy też wpisy
@@ -546,7 +594,7 @@ function itemsFor(d) {
     if (l.ts < a || l.ts >= b) continue;
     let t = state.tasks.find((x) => x.id === l.taskId);
     if (t) {
-      if (seen.has(t.id) || !visibleToMe(t)) continue;
+      if (seen.has(t.id) || !visibleToMe(t, ds)) continue;
     } else {
       t = { id: l.taskId, title: l.title, weight: l.points, repeat: 'none', time: '', days: [], date: '', assignee: l.memberId, deleted: true };
       if (seen.has(t.id)) continue;
@@ -607,7 +655,8 @@ function onDone(task) {
     if (me) return complete(task, me);
     return notice(T('Kim jesteś?'), T('Wybierz swój profil w Ustawieniach, żeby odhaczać zadania.'));
   }
-  if (task.assignee && member(task.assignee)) return complete(task, task.assignee);
+  const a = assigneeOn(task, new Date());
+  if (a && member(a)) return complete(task, a);
   askWho(task);
 }
 function askWho(task) {
@@ -647,9 +696,37 @@ function taskForm(task, preset) {
     state.members.map((m) => h('option', { value: m.id, selected: m.id === t.assignee }, `${m.name} (${roleLabel(m).toLowerCase()})`)));
   // dziecko nie zmienia osoby w swoim zadaniu dla siebie (to byłaby nowa propozycja dla kogoś innego)
   if (!isNew && !isParent() && !isPending(task)) assignee.disabled = true;
+  const assigneeWrap = h('div', {}, h('label', { for: 'f-assignee' }, T('Dla kogo?')), assignee);
+  /* Na zmianę (rotacja): tylko rodzic, tylko zadania powtarzające się. Kolejność = kolejność dotykania osób. */
+  const canRotate = isParent() && !CARE && !(task && (isPending(task) || isTransfer(task)));
+  let rotOn = isRotating(t);
+  const rotPeople = (rotOn ? t.rotation : []).filter((id) => member(id));
+  let rotEvery = t.rotEvery === 'each' ? 'each' : 'week';
+  const rotCheck = h('input', { type: 'checkbox', id: 'f-rot', checked: rotOn, onchange: (e) => {
+    rotOn = e.target.checked;
+    if (rotOn && !rotPeople.length && assignee.value) rotPeople.push(assignee.value);
+    drawDynamic();
+  } });
+  const rotBox = h('div', { class: 'chips', role: 'group', 'aria-label': T('Kto po kolei?') });
+  const rotSel = h('select', { id: 'f-rot-every', onchange: (e) => { rotEvery = e.target.value; drawDynamic(); } },
+    Object.entries(ROT_EVERY).map(([v, l]) => h('option', { value: v, selected: v === rotEvery }, l)));
+  const rotSelWrap = h('div', {}, h('label', { for: 'f-rot-every' }, T('Kiedy zmienia się osoba?')), rotSel);
+  const rotHint = h('p', { class: 'sub hint' });
+  const rotDetails = h('div', {}, h('label', {}, T('Kto po kolei? Dotknij osób w kolejności.')), rotBox, rotSelWrap, rotHint);
+  const rotWrap = h('div', {}, h('label', { class: 'check', for: 'f-rot' }, rotCheck, T('Na zmianę (kilka osób po kolei, w kółko)')), rotDetails);
+  const rotActive = () => canRotate && repeat !== 'none' && rotOn;
+  /* Ustawienia rotacji z formularza; dzień startu zostaje, jeśli nic w kolejce się nie zmieniło (inaczej start od dziś: pierwsza osoba ma zadanie teraz). */
+  function rotDraft() {
+    const ds = repeat === 'days' ? [...days].sort() : [];
+    const same = !isNew && isRotating(task) && task.rotation.join() === rotPeople.join() && task.rotEvery === rotEvery
+      && task.repeat === repeat && task.days.join() === ds.join();
+    return { rotation: [...rotPeople], rotEvery, rotFrom: same ? task.rotFrom : dayKey(new Date()), repeat, days: ds };
+  }
+  /* Osoba, która ma zadanie teraz (rotacja) albo wybrana w polu "Dla kogo?". */
+  const currentAssignee = () => (rotActive() && rotPeople.length > 1 ? assigneeOn(rotDraft(), new Date()) : (assignee.value || null));
   /* Informacja, czy zadanie trafi do potwierdzenia, i odpowiednia etykieta przycisku. */
   function updateHint() {
-    const a = assignee.value || null;
+    const a = currentAssignee();
     const pend = !isNew && isPending(task) ? true : (needsApproval(a) && (isNew || a !== task.assignee));
     let text = '';
     if (!isNew && isPending(task)) text = T('To zadanie czeka na potwierdzenie.');
@@ -658,7 +735,8 @@ function taskForm(task, preset) {
     hint.textContent = text;
     hint.hidden = !text;
     // ostrzeżenie o planie lekcji adresata (zadanie z godziną w czasie szkoły)
-    const warn = assignee.value ? schoolConflictText(assignee.value, repeat, days, date.value, timeWrap.hidden ? '' : time.value) : '';
+    const warnFor = rotActive() ? rotPeople : (assignee.value ? [assignee.value] : []);
+    const warn = warnFor.map((id) => schoolConflictText(id, repeat, days, date.value, timeWrap.hidden ? '' : time.value)).filter(Boolean).join(' ');
     schoolWarn.textContent = warn;
     schoolWarn.hidden = !warn;
     const base = pend && (isNew || !isPending(task)) ? T('Wyślij do potwierdzenia') : T('Zapisz');
@@ -675,6 +753,25 @@ function taskForm(task, preset) {
     dayWrap.hidden = repeat !== 'days';
     dateWrap.hidden = repeat !== 'none';
     timeWrap.hidden = repeat === 'weekly' || (repeat === 'none' && !date.value);
+    rotWrap.hidden = !canRotate || repeat === 'none';
+    rotDetails.hidden = !rotActive();
+    assigneeWrap.hidden = rotActive();
+    rotSelWrap.hidden = repeat === 'weekly';   // raz w tygodniu: zmiana zawsze co tydzień
+    rotBox.replaceChildren(...state.members.filter((m) => !m.simple).map((m) => {
+      const k = rotPeople.indexOf(m.id);
+      return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k >= 0),
+        onclick: () => { if (k >= 0) rotPeople.splice(k, 1); else rotPeople.push(m.id); drawDynamic(); } }, k >= 0 ? `${k + 1}. ` : '', who(m));
+    }));
+    if (rotPeople.length < 2) rotHint.textContent = T('Wybierz co najmniej dwie osoby.');
+    else {
+      const r = rotDraft(), now = new Date(), cur = member(assigneeOn(r, now));
+      const weekly = r.rotEvery === 'week' || repeat === 'weekly';
+      const nextDay = weekly ? addDays(startOfWeek(now), 7) : (() => { let d = addDays(now, 1); for (let i = 0; i < 7 && repeat === 'days' && !r.days.includes(weekdayIdx(d)); i++) d = addDays(d, 1); return d; })();
+      const nxt = member(assigneeOn(r, nextDay));
+      rotHint.textContent = weekly
+        ? T('W tym tygodniu: {a}, w następnym: {b}. Potem od nowa, w kółko.', { a: cur ? cur.name : '?', b: nxt ? nxt.name : '?' })
+        : T('Teraz: {a}, następnym razem: {b}. Potem od nowa, w kółko.', { a: cur ? cur.name : '?', b: nxt ? nxt.name : '?' });
+    }
     updateHint();
     const todayKey = dayKey(new Date());
     const upcoming = [...skips].filter((k) => k >= todayKey).sort();
@@ -692,6 +789,7 @@ function taskForm(task, preset) {
       const name = title.value.trim();
       if (!name) return;
       if (repeat === 'days' && days.size === 0) return notice(T('Wybierz dni'), T('Zaznacz przynajmniej jeden dzień tygodnia.'));
+      if (rotActive() && rotPeople.length < 2) return notice(T('Na zmianę'), T('Wybierz co najmniej dwie osoby albo wyłącz „Na zmianę”.'));
       const data = {
         title: name, weight, repeat,
         time: timeWrap.hidden ? '' : time.value,
@@ -700,7 +798,15 @@ function taskForm(task, preset) {
         assignee: assignee.value || null,
         skips: [...skips].sort(),
         createdBy: isNew ? meId() : (task.createdBy || ''),
+        rotation: [], rotEvery: 'week', rotFrom: '',
       };
+      if (rotActive()) {   // zadanie na zmianę: osoba na dziś wynika z kolejki
+        const r = rotDraft();
+        Object.assign(data, { rotation: r.rotation, rotEvery: r.rotEvery, rotFrom: r.rotFrom });
+        data.assignee = assigneeOn({ ...data }, new Date());
+      } else if (!canRotate && task) {   // dziecko albo propozycja: rotacja bez zmian
+        Object.assign(data, { rotation: task.rotation || [], rotEvery: task.rotEvery || 'week', rotFrom: task.rotFrom || '' });
+      }
       // potwierdzanie: nowa propozycja albo zmiana osoby na innego rodzica
       if (isNew) {
         if (needsApproval(data.assignee)) { data.status = 'pending'; data.proposedBy = meId(); }
@@ -717,10 +823,10 @@ function taskForm(task, preset) {
     },
   },
     h('label', { for: 'f-title' }, T('Co trzeba zrobić?')), title,
-    h('label', { for: 'f-assignee' }, T('Dla kogo?')), assignee, hint,
+    assigneeWrap, hint,
     !isNew && member(task.createdBy) && h('p', { class: 'sub hint' }, T('Zadanie od: {name}', { name: member(task.createdBy).name })),
     h('label', { for: 'f-repeat' }, T('Jak często?')), repeatSel,
-    dayWrap, dateWrap, timeWrap, schoolWarn,
+    dayWrap, dateWrap, timeWrap, rotWrap, schoolWarn,
     h('label', {}, T('Ile wysiłku to wymaga?')), weightBox,
     skipWrap,
     h('div', { class: 'actions' },
@@ -746,7 +852,15 @@ function memberForm(m) {
       h('button', { type: 'button', class: 'btn danger', onclick: () => confirmDelete(
         T('Usunąć {name}? Jego wcześniejsze wpisy znikną z podziału.', { name: m.name }), () => {
           state.members = state.members.filter((x) => x.id !== m.id);
-          state.tasks.forEach((t) => { if (t.assignee === m.id) t.assignee = null; });
+          state.tasks.forEach((t) => {
+            if (t.rotation && t.rotation.includes(m.id)) {   // zadanie na zmianę: usuń osobę z kolejki, obecna osoba zostaje
+              const cur = assigneeOn(t, new Date());
+              const rest = t.rotation.filter((x) => x !== m.id);
+              if (rest.length < 2) { t.rotation = []; t.assignee = rest[0] || null; }
+              else { const k = Math.max(0, rest.indexOf(cur)); t.rotation = rest.slice(k).concat(rest.slice(0, k)); t.rotFrom = dayKey(new Date()); t.assignee = t.rotation[0]; }
+            }
+            if (t.assignee === m.id) t.assignee = null;
+          });
           if (filterMember === m.id) filterMember = null;
           save(); render();
         }) }, T('Usuń')),
@@ -1449,7 +1563,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-14-d';
+const APP_VERSION = '2026-12-14-e';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1722,9 +1836,9 @@ function dayNav() {
       h('button', { class: 'btn ghost small', onclick: () => go(1), 'aria-label': T('Następny dzień') }, '›')));
 }
 
-function taskCard({ t, done, status }) {
+function taskCard({ t, done, status, who: w }) {
   const parent = isParent();
-  const m = done ? member(done.memberId) : member(t.assignee);
+  const m = done ? member(done.memberId) : member(w !== undefined ? w : t.assignee);
   const timed = isTimed(t);
   const isToday = dayOffset === 0, past = dayOffset < 0;
   const canUndo = isToday && done && (parent || done.memberId === meId());
@@ -1783,7 +1897,7 @@ function memberTiles(allItems) {
   const tile = (id, name, color, x) => tileBtn({ name, color, sub: tileSub(x), bad: x.bad, warn: x.warn, pressed: (filterMember || null) === id, onclick: () => { filterMember = id; render(); } });
   return h('div', { class: 'tiles', role: 'group', 'aria-label': T('Filtr osoby') },
     tile(null, T('Wszyscy'), themeColor(), tileInfo(allItems)),
-    state.members.map((m) => tile(m.id, m.name, m.color, tileInfo(allItems.filter((i) => i.t.assignee === m.id)))));
+    state.members.map((m) => tile(m.id, m.name, m.color, tileInfo(allItems.filter((i) => whoOf(i) === m.id)))));
 }
 
 const initialOf = (name) => (String(name || '?').trim().charAt(0) || '?').toUpperCase();
@@ -1803,7 +1917,7 @@ function memberAvatars(allItems) {
     aria: T('{name}: zostało {n}', { name, n: x.left }), onclick: () => { filterMember = id; render(); } });
   return h('div', { class: 'avs', role: 'group', 'aria-label': T('Filtr osoby') },
     av(null, T('Wszyscy'), themeColor(), T('Wsz.'), tileInfo(allItems)),
-    state.members.map((m) => av(m.id, m.name, m.color, initialOf(m.name), tileInfo(allItems.filter((i) => i.t.assignee === m.id)))));
+    state.members.map((m) => av(m.id, m.name, m.color, initialOf(m.name), tileInfo(allItems.filter((i) => whoOf(i) === m.id)))));
 }
 /* Karta dnia: pierścień postępu i jedno zdanie o tym, ile jeszcze zostało. */
 function heroCard(done, total, todo, names) {
@@ -1827,9 +1941,9 @@ function renderTasks() {
   const viewDay = addDays(startOfDay(new Date()), dayOffset);
   const isToday = dayOffset === 0, past = dayOffset < 0;
   let items = isToday ? todayItems(new Date()) : itemsFor(viewDay);
-  if (!parent) items = items.filter((i) => !i.t.assignee || i.t.assignee === me);
+  if (!parent) items = items.filter((i) => !whoOf(i) || whoOf(i) === me);
   const allItems = items;   // kafelki domowników liczą zadania przed filtrem osoby
-  if (parent && filterMember) items = items.filter((i) => i.t.assignee === filterMember);
+  if (parent && filterMember) items = items.filter((i) => whoOf(i) === filterMember);
   const todo = items.filter((i) => !i.done), done = items.filter((i) => i.done);
   const total = items.length;
   const pct = total ? Math.round((done.length / total) * 100) : 0;
@@ -1845,7 +1959,7 @@ function renderTasks() {
     dayNav(),
     past && h('div', { class: 'note' }, T('Historia z ostatnich {n} dni. Starsze dni usuwają się automatycznie.', { n: HISTORY_DAYS })),
     total > 0 && isToday && !CARE && heroCard(done.length, total, todo,
-      parent ? state.members.filter((m) => items.some((i) => !i.done && i.t.assignee === m.id)).map((m) => m.name) : []),
+      parent ? state.members.filter((m) => items.some((i) => !i.done && whoOf(i) === m.id)).map((m) => m.name) : []),
     parent && state.members.length > 1 && memberAvatars(allItems),
     schoolBanner(viewDay),
     isToday && accountBanner(),
@@ -1946,9 +2060,9 @@ function renderHome() {
 
 /* ---------- plan: tydzień i miesiąc ---------- */
 const MARK = { done: '✓', missed: '!', overdue: '!', upcoming: '', pending: '…' };
-function planRow({ t, done, status }, d) {
+function planRow({ t, done, status, who: w }, d) {
   const parent = isParent();
-  const m = done ? member(done.memberId) : member(t.assignee);
+  const m = done ? member(done.memberId) : member(w !== undefined ? w : t.assignee);
   const past = d && startOfDay(d) < startOfDay(new Date());
   const pending = status === 'pending';
   // propozycja: potwierdzający widzi okno potwierdzenia, autor może ją edytować, reszta tylko widzi
@@ -2012,7 +2126,7 @@ function monthView() {
     Array.from({ length: lead }, () => h('div', { class: 'mblank' })),
     days.map((d, i) => {
       const items = itemsOn(d, true);
-      const colors = [...new Set(items.map((x) => (member(x.t.assignee) || { color: 'var(--muted)' }).color))].slice(0, 3);
+      const colors = [...new Set(items.map((x) => (member(whoOf(x)) || { color: 'var(--muted)' }).color))].slice(0, 3);
       const cls = 'mcell' + (sameDay(d, today) ? ' today' : '') + (sameDay(d, planDay) ? ' sel' : '');
       const monthMark = (i === 0 || d.getDate() === 1) ? h('span', { class: 'mmon' }, MONTHS_SHORT[d.getMonth()]) : null;
       return h('button', { class: cls, onclick: () => { planDay = d; render(); }, 'aria-label': T('{day} {month}, zadań: {n}', { day: d.getDate(), month: MONTHS_GEN[d.getMonth()], n: items.length }), 'aria-pressed': String(sameDay(d, planDay)) },
@@ -2440,6 +2554,7 @@ function renderNav() {
 }
 function render() {
   if (listDragging) return;   // trwa przesuwanie pozycji na liście: nie niszcz przesuwanego elementu (po upuszczeniu i tak przerysujemy)
+  if (syncRotations()) saveLocal();   // bez chmury: osoba na dziś w zadaniach na zmianę
   const app = document.getElementById('app');
   const nav = document.getElementById('nav');
   if (state.members.length === 0) {

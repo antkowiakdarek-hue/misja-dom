@@ -35,6 +35,10 @@ const Cloud = (() => {
         transfer_of: o.transferOf || null, transfer_day: o.transferDay || null,
         med_id: o.medId || null, end_date: o.endDate || null, created_by: o.createdBy || null,
         assignee: o.assignee || null, pos: i,
+        // zadanie na zmianę: kolejka osób (w pętli), tryb 'week' albo 'each' i dzień startu; osobę na dziś wpisuje serwer
+        rotation: o.rotation && o.rotation.length > 1 ? o.rotation : null,
+        rotate_every: o.rotation && o.rotation.length > 1 ? (o.rotEvery === 'each' ? 'each' : 'week') : null,
+        rotate_from: o.rotation && o.rotation.length > 1 ? (o.rotFrom || null) : null,
       }),
       fromRow: (r) => ({
         id: r.id, title: r.title, weight: r.weight, repeat: r.recurrence,
@@ -43,6 +47,7 @@ const Cloud = (() => {
         status: r.status === 'pending' ? 'pending' : 'active', proposedBy: r.proposed_by || '',
         transferOf: r.transfer_of || '', transferDay: r.transfer_day || '',
         medId: r.med_id || '', endDate: r.end_date || '', createdBy: r.created_by || '',
+        rotation: r.rotation || [], rotEvery: r.rotate_every === 'each' ? 'each' : 'week', rotFrom: r.rotate_from || '',
         created: r.created_at ? Date.parse(r.created_at) : 0,   // do oznaczania zaległości w planie
       }),
     },
