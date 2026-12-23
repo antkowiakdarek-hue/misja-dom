@@ -439,3 +439,26 @@ textarea.note-body { width: 100%; box-sizing: border-box; min-height: 52vh; padd
 .trow.done .title { text-decoration: line-through; color: var(--muted); font-weight: 500; }
 .trow.done .when { color: var(--muted); }
 :root[data-theme="misja"] .tgroup { border-color: transparent; box-shadow: 0 1px 3px rgba(42,33,64,.1); }
+
+/* Pływający pasek kart (12.23 b, styl iOS): zaokrąglona, półprzezroczysta wyspa nad treścią; te same karty co wcześniej */
+nav {
+  left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
+  max-width: 536px; margin: 0 auto;
+  padding: 6px; gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 34px;
+  background: var(--card);
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 8px 28px rgba(0,0,0,.14);
+  z-index: 50;
+}
+nav button { min-width: 0; min-height: 54px; padding: 6px 2px; border-radius: 28px; justify-content: center; }
+nav button[aria-current="page"] { background: var(--soft); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+nav button svg { width: 24px; height: 24px; }
+nav button span { font-size: .72rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-size="xl"] nav button span { font-size: .64rem; }
+.fab { bottom: calc(92px + env(safe-area-inset-bottom)); }
+@media (prefers-reduced-transparency: reduce) {
+  nav { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
