@@ -458,7 +458,24 @@ nav button[aria-current="page"] { background: var(--soft); background: color-mix
 nav button svg { width: 24px; height: 24px; }
 nav button span { font-size: .72rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :root[data-size="xl"] nav button span { font-size: .64rem; }
-.fab { bottom: calc(92px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-transparency: reduce) {
   nav { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* 12.23 e: „+” przy tytule zamiast pływającego kółka; Plan z paskiem tygodnia */
+.titlebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 4px; }
+.titlebar h1 { flex: 1; min-width: 0; margin: 0; }
+.addtop { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--primary); color: var(--primary-text); font-size: 1.7rem; font-weight: 500; line-height: 1; display: flex; align-items: center; justify-content: center; padding: 0 0 3px; }
+.seg.wide { display: flex; width: 100%; border-radius: 12px; }
+.seg.wide button { flex: 1; }
+.wstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 0 0 4px; }
+.wday { border: 0; background: none; color: var(--text); border-radius: 22px; min-height: 66px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.wday small { font-size: .75rem; font-weight: 600; color: var(--muted); line-height: 1.2; }
+.wday b { font-size: 1.2rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.wday i { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+.wday i.on { background: var(--primary); }
+.wday i.bad { background: var(--danger); }
+.wday.today b { color: var(--primary); }
+.wday[aria-pressed="true"] { background: var(--primary); color: var(--primary-text); }
+.wday[aria-pressed="true"] small, .wday[aria-pressed="true"] b { color: var(--primary-text); }
+.wday[aria-pressed="true"] i.on, .wday[aria-pressed="true"] i.bad { background: var(--primary-text); }

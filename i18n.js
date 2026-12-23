@@ -206,7 +206,7 @@ const I18N = (() => {
     '{day} {month}, zadań: {n}': '{day} {month}, tâches : {n}', '+ Dodaj zadanie na ten dzień': '+ Ajouter une tâche ce jour-là',
     'Plan': 'Planning',
     'Zadania na kolejne dni. Dotknij zadania, żeby je zmienić, albo „+”, żeby dodać nowe.': 'Les tâches des prochains jours. Touche une tâche pour la modifier, ou « + » pour en ajouter.',
-    'Twoje zadania na kolejne dni.': 'Tes tâches des prochains jours.', '7 dni': '7 jours', '30 dni': '30 jours',
+    'Twoje zadania na kolejne dni.': 'Tes tâches des prochains jours.', '7 dni': '7 jours', '30 dni': '30 jours', 'Tydzień': 'Semaine', 'Miesiąc': 'Mois', 'Dni': 'Jours', 'Zakres': 'Période',
     // przestrzeń "Leki"
     'Opiekun': 'Aidant', 'Podopieczny': 'Personne aidée', '{n} tabl.': '{n} cp.',
     'Brak podopiecznego': 'Aucune personne aidée', 'Najpierw dodaj osobę, która bierze leki (Ustawienia → Osoby).': 'Ajoute d’abord la personne qui prend les médicaments (Réglages → Personnes).',

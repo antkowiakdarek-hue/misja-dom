@@ -1267,7 +1267,7 @@ function renderMedsMode() {
   const total = today.length + outside.reduce((n, p) => n + p.rows.length, 0);
   const taken = today.filter((i) => i.done).length + outside.reduce((n, p) => n + p.rows.filter((r) => r.done).length, 0);
   return h('section', {},
-    h('h1', {}, T('Leki')),
+    titleBar(T('Leki'), addTop(T('Dodaj lek'), () => medForm(null, medsFilter ? { assignee: medsFilter } : null))),
     h('p', { class: 'sub' }, T('Leki wszystkich osób na dziś: {done} z {total} wzięte.', { done: taken, total })),
     chips,
     outside.length === 0 && h('div', { class: 'note' }, T('Dodaj osobę spoza domu (np. mamę): dostanie kod zaproszenia, a jej leki zobaczysz tutaj.') + ' ',
@@ -1286,8 +1286,7 @@ function renderMedsMode() {
     showOut.map(outsideBlock),
     h('button', { class: 'btn', style: 'margin:18px 0 6px', onclick: () => Spaces.add('care') }, T('+ Dodaj osobę spoza domu')),
     h('p', { class: 'sub' }, T('Każda osoba spoza domu ma własny kod zaproszenia i widzi tylko swoje leki.')),
-    // plusik: lek dla dziecka, seniora albo dla siebie (osobę wybierasz w formularzu; przy filtrze osoby jest już ustawiona)
-    h('button', { class: 'fab', 'aria-label': T('Dodaj lek'), onclick: () => medForm(null, medsFilter ? { assignee: medsFilter } : null) }, '+'));
+  );
 }
 /* Duży ekran podopiecznego: aktualny lek, jeden przycisk "Wziąłem", następny lek. */
 function renderPatient() {
@@ -1654,7 +1653,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-23-d';
+const APP_VERSION = '2026-12-23-e';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -2086,7 +2085,7 @@ function renderTasks() {
   const emptyText = !isToday ? (past ? T('Brak zadań tego dnia.') : T('Nic nie zaplanowano na ten dzień.'))
     : (CARE ? T('Brak leków na dziś. Dodaj lek przyciskiem +.') : parent ? T('Brak zadań na dziś. Dodaj plan przyciskiem +.') : T('Na dziś nic do zrobienia.'));
   return h('section', {},
-    h('h1', {}, title),
+    titleBar(title, canAdd() && !past && addTop(CARE ? T('Dodaj lek') : T('Dodaj zadanie'), () => taskForm(null, isToday ? null : { date: dayKey(viewDay) }))),
     h('p', { class: 'sub' }, dateText),
     dayNav(),
     past && h('div', { class: 'note' }, T('Historia z ostatnich {n} dni. Starsze dni usuwają się automatycznie.', { n: HISTORY_DAYS })),
@@ -2108,7 +2107,7 @@ function renderTasks() {
     taskGroup(todo),
     done.length > 0 && h('h2', {}, CARE ? T('Wzięte') : T('Zrobione')),
     taskGroup(done),
-    canAdd() && !past && h('button', { class: 'fab', onclick: () => taskForm(null, isToday ? null : { date: dayKey(viewDay) }), 'aria-label': CARE ? T('Dodaj lek') : T('Dodaj zadanie') }, '+'));
+  );
 }
 
 function renderStats() {
@@ -2235,9 +2234,22 @@ function weekView() {
   const end = addDays(start, 6);
   const title = `${start.getDate()} ${MONTHS_SHORT[start.getMonth()]} – ${end.getDate()} ${MONTHS_SHORT[end.getMonth()]} ${end.getFullYear()}`;
   const floating = weekFloating(startOfWeek(start));
+  const today = startOfDay(new Date());
+  // 12.23 e: pasek 7 dni z kropkami; pod spodem tylko wybrany dzień
+  if (planDay < start || planDay > end) planDay = (today >= start && today <= end) ? today : start;
+  const strip = h('div', { class: 'wstrip', role: 'group', 'aria-label': T('Dni') }, Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(start, i);
+    const items = d < today ? itemsFor(d) : itemsOn(d, true);
+    const bad = items.some((x) => x.status === 'missed' || x.status === 'overdue');
+    return h('button', { class: 'wday' + (sameDay(d, today) ? ' today' : ''), type: 'button', 'aria-pressed': String(sameDay(d, planDay)),
+      'aria-label': T('{day} {month}, zadań: {n}', { day: d.getDate(), month: MONTHS_GEN[d.getMonth()], n: items.length }),
+      onclick: () => { planDay = d; render(); } },
+    h('small', {}, DAY_SHORT[weekdayIdx(d)]), h('b', {}, d.getDate()), h('i', { class: items.length ? (bad ? 'bad' : 'on') : '' }));
+  }));
   return [
     planNav(title, () => { planAnchor = addDays(start, -7); render(); }, () => { planAnchor = addDays(start, 7); render(); }),
-    ...Array.from({ length: 7 }, (_, i) => dayBlock(addDays(start, i))),
+    strip,
+    dayBlock(planDay),
     floating.length > 0 && h('div', { class: 'dayblock' },
       h('div', { class: 'dayhead' }, h('strong', {}, T('W ciągu tygodnia')), h('span', { class: 'sub' }, T('bez konkretnego dnia'))),
       floating.map((i) => planRow(i, null)))];
@@ -2274,14 +2286,19 @@ function monthView() {
     dayBlock(planDay, { showHeader: false }),
     canAdd() && startOfDay(planDay) >= startOfDay(new Date()) && h('button', { class: 'btn ghost', onclick: () => taskForm(null, { date: dayKey(planDay) }) }, T('+ Dodaj zadanie na ten dzień'))];
 }
+/* Tytuł ekranu z okrągłym „+” po prawej (12.23 e, w miejscu dawnego pływającego kółka). */
+const titleBar = (title, btn) => h('div', { class: 'titlebar' }, h('h1', {}, title), btn || null);
+const addTop = (label, onclick) => h('button', { class: 'addtop', type: 'button', 'aria-label': label, title: label, onclick }, '+');
 function renderPlan() {
+  const today = startOfDay(new Date());
+  const addDay = planDay < today ? today : planDay;
   return h('section', {},
-    h('h1', {}, T('Plan')),
+    titleBar(T('Plan'), canAdd() && addTop(T('Dodaj zadanie'), () => taskForm(null, { date: dayKey(addDay) }))),
     h('p', { class: 'sub' }, isParent() ? T('Zadania na kolejne dni. Dotknij zadania, żeby je zmienić, albo „+”, żeby dodać nowe.') : T('Twoje zadania na kolejne dni.')),
     isParent() && state.members.length > 1 && personTiles(state.members),
-    h('div', { class: 'seg', role: 'group' },
-      h('button', { 'aria-pressed': String(planMode === 'week'), onclick: () => { planMode = 'week'; render(); } }, T('7 dni')),
-      h('button', { 'aria-pressed': String(planMode === 'month'), onclick: () => { planMode = 'month'; render(); } }, T('30 dni'))),
+    h('div', { class: 'seg wide', role: 'group', 'aria-label': T('Zakres') },
+      h('button', { 'aria-pressed': String(planMode === 'week'), onclick: () => { planMode = 'week'; render(); } }, T('Tydzień')),
+      h('button', { 'aria-pressed': String(planMode === 'month'), onclick: () => { planMode = 'month'; render(); } }, T('Miesiąc'))),
     planMode === 'week' ? weekView() : monthView());
 }
 
