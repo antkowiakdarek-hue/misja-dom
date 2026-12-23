@@ -1650,7 +1650,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-23-b';
+const APP_VERSION = '2026-12-23-c';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -2642,20 +2642,25 @@ const NAV_ICONS = {
 function navIcon(name) {
   return h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, (NAV_ICONS[name] || []).map(([tag, attrs]) => h(tag, attrs)));
 }
-let lastMore = 'plan';   // co pokazuje "Więcej": Plan, Podział albo Ustawienia
-/* Przełącznik u góry ekranów z "Więcej": Plan | Podział | Ustawienia. */
+let lastMore = 'notes';   // co pokazuje "Więcej": Notatki, Podział albo Ustawienia (12.23 c: Plan i Listy są na dolnej listwie)
+/* Przełącznik u góry ekranów z "Więcej": Notatki | Podział | Ustawienia. Notatki to tryb (setMode), Podział i Ustawienia to karty. */
+function openMore(t) {
+  if (t === 'notes') { setMode('notes'); openNoteId = null; }
+  else { setMode(''); tab = t; }
+  lastMore = t;
+}
 function moreSwitcher() {
-  const go = (t) => { tab = t; lastMore = t; render(); window.scrollTo(0, 0); };
+  const go = (t) => { openMore(t); render(); window.scrollTo(0, 0); };
   return h('div', { class: 'seg spaces', role: 'group', 'aria-label': T('Więcej') },
-    h('button', { 'aria-pressed': String(tab === 'plan'), onclick: () => go('plan') }, T('Plan')),
-    h('button', { 'aria-pressed': String(tab === 'stats'), onclick: () => go('stats') }, T('Podział')),
-    h('button', { 'aria-pressed': String(tab === 'home'), onclick: () => go('home') }, T('Ustawienia')));
+    h('button', { 'aria-pressed': String(notesMode), onclick: () => go('notes') }, T('Notatki')),
+    h('button', { 'aria-pressed': String(!notesMode && tab === 'stats'), onclick: () => go('stats') }, T('Podział')),
+    h('button', { 'aria-pressed': String(!notesMode && tab === 'home'), onclick: () => go('home') }, T('Ustawienia')));
 }
 function renderNav() {
-  const adult = isParent() && !CARE;   // rodzic w domu: Dziś, Listy, Notatki, Leki, Więcej (Plan, Podział, Ustawienia)
+  const adult = isParent() && !CARE;   // rodzic w domu: Dziś, Plan, Listy, Leki, Więcej (Notatki, Podział, Ustawienia)
   const items = [['tasks', 'tasks', T('Dziś')]];
   if (CARE) items.push(['plan', 'plan', T('Plan')], ['stock', 'meds', T('Leki')]);   // w przestrzeni osoby spoza domu: jej własne leki
-  else if (adult) items.push(['lists', 'lists', T('Listy')], ['notes', 'notes', T('Notatki')], ['meds', 'meds', T('Leki')]);
+  else if (adult) items.push(['plan', 'plan', T('Plan')], ['lists', 'lists', T('Listy')], ['meds', 'meds', T('Leki')]);
   else items.push(['plan', 'plan', T('Plan')], ['lists', 'lists', T('Listy')], ['notes', 'notes', T('Notatki')]);   // dziecko: Plan, Listy, Notatki na dolnej listwie
   if (adult) items.push(['more', 'more', T('Więcej')]);
   else items.push(['home', 'settings', T('Ustawienia')]);   // przy dziecku też Ustawienia (dawniej Dom)
@@ -2664,15 +2669,16 @@ function renderNav() {
     const current = id === 'meds' ? medsMode
       : id === 'lists' && adult ? listsMode
       : id === 'notes' && adult ? notesMode
-      : id === 'more' ? !inMode && (tab === 'plan' || tab === 'stats' || tab === 'home')
+      : id === 'more' ? notesMode || (!inMode && (tab === 'stats' || tab === 'home'))
       : !inMode && tab === id;
     return h('button', { 'aria-current': current ? 'page' : null, onclick: () => {
       if (id === 'meds') setMode('meds');
       else if (id === 'lists' && adult) { setMode('lists'); openListId = null; }
       else if (id === 'notes' && adult) { setMode('notes'); openNoteId = null; }
+      else if (id === 'more') openMore(lastMore);
       else {
         if (inMode) setMode('');
-        tab = id === 'more' ? lastMore : id;
+        tab = id;
         if (id === 'lists') openListId = null;
         if (id === 'notes') openNoteId = null;
       }
@@ -2702,13 +2708,14 @@ function render() {
     nav.replaceChildren(...renderNav());
     return;
   }
-  if (notesMode && isParent() && !CARE) {   // zakładka Notatki (rodzic): dolna listwa zostaje
-    app.replaceChildren(...[spaceSwitcher(), renderNotes()].filter(Boolean));
+  if (notesMode && isParent() && !CARE) {   // Notatki (rodzic, w "Więcej"): dolna listwa zostaje
+    lastMore = 'notes';
+    app.replaceChildren(...[moreSwitcher(), spaceSwitcher(), renderNotes()].filter(Boolean));
     nav.hidden = false;
     nav.replaceChildren(...renderNav());
     return;
   }
-  if (listsMode && isParent() && !CARE) {   // zakładka u góry "Listy": wspólne listy domu, dolna listwa zostaje
+  if (listsMode && isParent() && !CARE) {   // zakładka Listy (rodzic): wspólne listy domu, dolna listwa zostaje
     app.replaceChildren(...[spaceSwitcher(), renderLists()].filter(Boolean));
     nav.hidden = false;
     nav.replaceChildren(...renderNav());
@@ -2716,9 +2723,9 @@ function render() {
   }
   if ((tab === 'stats' && (CARE || !isParent())) || (tab === 'stock' && (!isParent() || !CARE)) || ((tab === 'lists' || tab === 'notes') && (CARE || isParent()))) tab = 'tasks';
   nav.hidden = false;
-  if (tab === 'stats' || tab === 'home' || (tab === 'plan' && isParent() && !CARE)) lastMore = tab;
+  if (tab === 'stats' || tab === 'home') lastMore = tab;
   const view = tab === 'lists' ? renderLists() : tab === 'notes' ? renderNotes() : tab === 'stats' ? renderStats() : tab === 'stock' ? renderStock() : tab === 'home' ? renderHome() : tab === 'plan' ? renderPlan() : renderTasks();
-  const head = isParent() && !CARE && (tab === 'plan' || tab === 'stats' || tab === 'home') ? moreSwitcher() : spaceSwitcher();
+  const head = isParent() && !CARE && (tab === 'stats' || tab === 'home') ? moreSwitcher() : spaceSwitcher();
   app.replaceChildren(...[head, view].filter(Boolean));
   nav.replaceChildren(...renderNav());
 }
