@@ -597,6 +597,8 @@ function todayItems(now) {
     else if (t.date <= dk) { show = true; late = t.date < dk; }
     if (!show) continue;
     const done = lastDone(t);
+    // 12.23 d: na Dziś tylko zadania zrobione dzisiaj; wcześniej zrobione (jednorazowe, raz w tygodniu) są w historii pod dniem wykonania
+    if (done && done.ts < startOfDay(now).getTime()) continue;
     let status = 'upcoming';
     if (!done) {
       if (late) status = 'late';
@@ -651,6 +653,8 @@ function itemsOn(d, includePending = false) {
     else if (ds < today) {
       // "zaległe" tylko gdy zadanie istniało już tego dnia
       if (!t.created || t.created > addDays(ds, 1).getTime()) continue;
+      // jednorazowe zrobione później: widać je pod dniem wykonania, nie jako niezrobione
+      if (t.repeat === 'none' && lastDone(t)) continue;
       status = 'missed';
     } else if (sameDay(ds, today) && isTimed(t) && toMin(t.time) < nowMin) status = 'overdue';
     out.push({ t, done, status, who: assigneeOn(t, ds) });
@@ -1650,7 +1654,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-23-c';
+const APP_VERSION = '2026-12-23-d';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -2207,7 +2211,7 @@ function planRow({ t, done, status, who: w }, d) {
 function dayBlock(d, { showHeader = true } = {}) {
   const parent = isParent();
   const today = new Date();
-  const items = itemsOn(d, true);
+  const items = startOfDay(d) < startOfDay(today) ? itemsFor(d) : itemsOn(d, true);   // dni minione: także zadania zrobione tego dnia
   const done = items.filter((i) => i.status === 'done').length;
   return h('div', { class: 'dayblock' },
     showHeader && h('div', { class: 'dayhead' + (sameDay(d, today) ? ' today' : '') },
@@ -2253,7 +2257,7 @@ function monthView() {
     DAY_SHORT.map((n) => h('div', { class: 'mhead' }, n)),
     Array.from({ length: lead }, () => h('div', { class: 'mblank' })),
     days.map((d, i) => {
-      const items = itemsOn(d, true);
+      const items = d < today ? itemsFor(d) : itemsOn(d, true);
       const colors = [...new Set(items.map((x) => (member(whoOf(x)) || { color: 'var(--muted)' }).color))].slice(0, 3);
       const cls = 'mcell' + (sameDay(d, today) ? ' today' : '') + (sameDay(d, planDay) ? ' sel' : '');
       const monthMark = (i === 0 || d.getDate() === 1) ? h('span', { class: 'mmon' }, MONTHS_SHORT[d.getMonth()]) : null;
