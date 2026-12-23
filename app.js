@@ -1650,7 +1650,7 @@ function cloudSection() {
         () => { Push.disable().finally(() => Cloud.leave()); }, T('Tak, odłącz')) }, T('Odłącz to urządzenie')))];
 }
 
-const APP_VERSION = '2026-12-14-f';
+const APP_VERSION = '2026-12-23-a';
 
 /* ---------- wygląd: motyw kolorów, tryb jasny/ciemny, rozmiar tekstu (zapis tylko na tym telefonie) ---------- */
 const LOOK_KEY = 'misja-dom-look';
@@ -1923,7 +1923,48 @@ function dayNav() {
       h('button', { class: 'btn ghost small', onclick: () => go(1), 'aria-label': T('Następny dzień') }, '›')));
 }
 
-function taskCard({ t, done, status, who: w }) {
+/* Wiersz zadania na ekranie Dziś (12.23 a, styl iOS): kółko po lewej odhacza, stan jako tekst, wiersze w jednej grupie.
+   W trybie opieki (senior, leki) zostaje duża karta z przyciskiem „Wzięte”. */
+function taskCard(item) {
+  if (CARE) return taskCardBig(item);
+  const { t, done, status, who: w } = item;
+  const parent = isParent();
+  const m = done ? member(done.memberId) : member(w !== undefined ? w : t.assignee);
+  const timed = isTimed(t);
+  const isToday = dayOffset === 0, past = dayOffset < 0;
+  const canUndo = isToday && done && (parent || done.memberId === meId());
+  const late = status === 'late' || status === 'overdue';
+  const stateText = late ? T('Spóźnione') : status === 'missed' ? T('Niezrobione') : status === 'soon' ? T('Zaraz') : null;
+  const editable = (parent || isOwnSelf(t)) && !past && !t.deleted;
+  const viewDay = addDays(startOfDay(new Date()), dayOffset);
+  const outgoing = !t.deleted && !past ? pendingTransferOf(t, dayKey(viewDay)) : null;
+  const outTo = outgoing ? member(outgoing.assignee) : null;
+  const ring = h('span', { class: 'ring', 'aria-hidden': 'true' }, done ? '✓' : '');
+  const check = isToday
+    ? h('button', {
+      class: 'tcheck', type: 'button', 'aria-pressed': String(Boolean(done)), disabled: done ? !canUndo : false,
+      'aria-label': done ? T('Cofnij: {title}', { title: t.title }) : t.medId ? T('Wzięte: {title}', { title: t.title }) : T('Zrobione: {title}', { title: t.title }),
+      onclick: done ? (canUndo ? () => undo(done) : undefined) : () => onDone(t),
+    }, ring)
+    : h('span', { class: 'tcheck static' + (done ? ' on' : '') }, ring);
+  return h('div', { class: `trow st-${status}` + (done ? ' done' : '') },
+    check,
+    h('button', { class: 'body', disabled: !editable, onclick: () => taskForm(t, { day: viewDay }), 'aria-label': editable ? T('Edytuj: {title}', { title: t.title }) : t.title },
+      h('div', { class: 'title' }, t.title),
+      h('div', { class: 'meta' },
+        stateText && h('span', { class: 'state ' + (status === 'soon' ? 'soon' : 'bad') }, stateText),
+        (timed || t.repeat !== 'weekly') && h('span', { class: 'when' }, timed ? t.time : T('w ciągu dnia')),
+        t.deleted ? h('span', {}, T('zadanie usunięte')) : h('span', {}, t.medId && medOf(t) ? medDetail(medOf(t)) : scheduleText(t)),
+        t.medId ? null : h('span', { class: 'pts', title: WEIGHTS[t.weight] }, T('+{n} pkt', { n: t.weight })),
+        done ? h('span', {}, '✓ ', m ? m.name : T('ktoś'), ' · ', fmtTime(done.ts)) : (m && who(m)),
+        t.createdBy && t.createdBy !== t.assignee && member(t.createdBy) && h('span', {}, T('od:'), ' ', member(t.createdBy).name),
+        outgoing && h('span', { class: 'badge wait' }, T('Przekazanie czeka: {name}', { name: outTo ? outTo.name : '…' })))),
+    !past && !done && canTransfer(t, viewDay) && h('button', { class: 'icon-btn', 'aria-label': T('Przekaż zadanie: {title}', { title: t.title }), title: T('Przekaż komuś'), onclick: () => transferDialog(t, viewDay) }, '⇄'),
+    editable && h('button', { class: 'icon-btn', 'aria-label': T('Usuń zadanie: {title}', { title: t.title }), title: T('Usuń zadanie'), onclick: () => askDeleteTask(t, viewDay) }, '✕'));
+}
+/* Wiersze zadań w jednej grupie (w trybie opieki osobne karty, jak dawniej). */
+const taskGroup = (list) => CARE ? list.map(taskCard) : (list.length ? h('div', { class: 'tgroup' }, list.map(taskCard)) : null);
+function taskCardBig({ t, done, status, who: w }) {
   const parent = isParent();
   const m = done ? member(done.memberId) : member(w !== undefined ? w : t.assignee);
   const timed = isTimed(t);
@@ -2060,9 +2101,9 @@ function renderTasks() {
       h('small', { class: 'sub' }, CARE ? T('{done} z {total} wzięte', { done: done.length, total }) : T('{done} z {total} zrobione', { done: done.length, total }))),
     total === 0 && h('div', { class: 'empty' }, emptyText),
     todo.length > 0 && h('h2', {}, isToday ? (CARE ? T('Do wzięcia') : T('Do zrobienia')) : past ? T('Niezrobione') : T('Zaplanowane')),
-    todo.map(taskCard),
+    taskGroup(todo),
     done.length > 0 && h('h2', {}, CARE ? T('Wzięte') : T('Zrobione')),
-    done.map(taskCard),
+    taskGroup(done),
     canAdd() && !past && h('button', { class: 'fab', onclick: () => taskForm(null, isToday ? null : { date: dayKey(viewDay) }), 'aria-label': CARE ? T('Dodaj lek') : T('Dodaj zadanie') }, '+'));
 }
 

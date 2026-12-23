@@ -290,7 +290,7 @@ const I18N = (() => {
     'Pusta lista': 'Liste vide', 'Wszystko odhaczone': 'Tout est coché', 'Wszystko odhaczone.': 'Tout est coché.',
     'Lista jest pusta. Dodaj pierwszą pozycję.': 'La liste est vide. Ajoute un premier élément.',
     'Dodaj pozycję…': 'Ajouter un élément…', 'Ilość': 'Quantité', 'Już jest na liście': 'Déjà dans la liste',
-    'Odhacz: {name}': 'Cocher : {name}', 'Cofnij odhaczenie: {name}': 'Décocher : {name}', 'Usuń: {name}': 'Supprimer : {name}',
+    'Odhacz: {name}': 'Cocher : {name}', 'Zrobione: {title}': 'Fait : {title}', 'Wzięte: {title}': 'Pris : {title}', 'Cofnij: {title}': 'Annuler : {title}', 'Cofnij odhaczenie: {name}': 'Décocher : {name}', 'Usuń: {name}': 'Supprimer : {name}',
     'Odhaczone: {name}': 'Coché par : {name}', 'od: {name}': 'de : {name}', 'Odhaczone': 'Cochés', 'Dodaj ponownie:': 'Ajouter de nouveau :',
     'Przytrzymaj pozycję i przesuń, żeby zmienić kolejność.': 'Maintiens un élément et déplace-le pour changer l’ordre.', 'szt.': 'pcs', 'z: {name}': 'avec : {name}', 'Listy: {n}': 'Listes : {n}', 'Brak list': 'Aucune liste', '(ja)': '(moi)',
     'Lista dla wszystkich domowników.': 'Liste pour tous les membres.', 'Lista tylko dla Ciebie.': 'Liste rien que pour toi.',
